@@ -794,3 +794,73 @@ Kit de movimento único: só `transform`/`opacity` (e cor em pulsos), sempre fin
 2. Gaveta: crie um personagem, coloque no mapa com "No centro", guarde, duplique. Como mestre, crie um NPC com Modelo ligado e coloque 3 vezes.
 3. Mestre: ative uma cena tática e veja o ícone pulsar no aparelho do jogador; segure para esconder.
 4. Abra Mochila, Saque, Rolar e a gaveta pela primeira vez e confira o aviso "Ver dica rápida?"; depois veja a lista em Ajustes → Tutoriais.
+
+# Rodada f27 — Ficha automática de Ordem Paranormal, fase 1
+
+## Ficha automática, fase 1
+Base: Livro de Regras v1.3 e *Sobrevivendo ao Horror*, com **Jogando Sem Sanidade** e **Nível e NEX**. Só agentes (Combatente, Especialista, Ocultista), níveis 1 a 20. O jogo tem só **PV e PD**: não existe PE nem Sanidade em nenhuma tela nova.
+
+### O que mudou
+- **Personagem novo da gaveta nasce automático** (nível 1, NEX 0%) e abre direto na **criação guiada**, em seis passos: Conceito → Atributos → Origem → Classe → Perícias → Revisão. O assistente só deixa o "Continuar" liberado quando o passo está certo e mostra o que falta.
+  - Atributos: todos começam em 1, você distribui 4 pontos, máximo 3 em cada; baixar **um** atributo a 0 dá 1 ponto a mais.
+  - Origem: as 26 do livro e as 20 do suplemento, com perícias e o poder (resumo em palavras próprias, com a página).
+  - Classe: mostra PV/PD iniciais e o que vem no nível 1 e no nível 2.
+  - Perícias: o que a origem já deu não pode ser escolhido de novo (o livro manda escolher outra); mostra quantas livres ainda faltam.
+- **Painel "Próximo nível"** no topo da aba Agente: ganho de PV/PD, limite de PD por turno, o que o nível novo traz e o que vem depois. **Só o mestre sobe de nível.**
+- **Pendências** (trilha, poder, aumento de atributo, grau de treinamento, versatilidade, habilidade de trilha) aparecem como linhas "pendente" com o campo para resolver. **Nunca travam a ficha**: dá para subir de nível e resolver depois.
+- **PV, PD, atributos, nível, perícias treinadas, classe e origem passam a ser calculados.** Em ficha automática ficam só leitura (o PV/PD máximo, o modo Editar dos atributos, o treino das perícias). O **NEX** é campo do mestre, de 0 a 99, sem arredondar para múltiplo de 5.
+- **Ajustes → Regras da mesa** (mestre liga e desliga): *Jogando Sem Sanidade* (p. 104) e *Nível e NEX* (p. 99) sempre valem; *Ferimentos Debilitantes* (p. 105) e *Medo em jogo* (p. 87) são opcionais e **por enquanto só ficam gravados** — ainda não mudam nenhuma conta.
+- **Ficha antiga não mexe.** Num token com ficha no formato antigo aparece também o botão **Criar personagem**: pergunta antes, guarda cópia dos dados antigos (perícias, recursos e, se a ficha já foi de Ordem, atributos, NEX, nível, PV/PD e perícias) e começa a criação guiada. Nada é convertido automaticamente. Em ficha com dados o botão principal continua sendo **Migrar**; só numa ficha realmente vazia o destaque vai para **Criar personagem**.
+- **Só personagem de jogador entra na criação guiada.** NPC do mestre e **Modelo** (zumbis, cultistas…) continuam nascendo com a ficha rápida e editável de antes.
+- **Concluir a criação** e **Subir de nível** pedem confirmação (não há "desfazer" nesta fase).
+
+### Fórmulas (iguais às tabelas do livro; conferidas por script)
+- PV = base + VIG + (nível − 1) × (por nível + VIG) — Combatente 20/4, Especialista 16/3, Ocultista 12/2.
+- PD = base + PRE + (nível − 1) × (por nível + PRE) — Combatente 6/3, Especialista 8/4, Ocultista 10/5 (do suplemento, regra JSD).
+- Limite de PD por turno = Tabela 1.2 (nível 1 a 20). Habilidades por nível = Tabelas 1.3, 1.4 e 1.5.
+
+### Arquivos
+- **Novos:** `op-classes.js` (classes, perícias, tabelas), `op-origens.js` (46 origens), `op-regras.js` (as quatro regras), `op-motor.js` (cálculos e regras da criação e dos níveis, sem tela), `op-ui.js` (as telas, só gera HTML).
+- **Alterados:** `index.html` (carrega os cinco arquivos; `?v=f26` → `?v=f27`), `sw.js` (cache dos cinco), `app.js` (ligação), `style.css` (estilos `opa-*`), este `AUDITORIA-E-MUDANCAS.md`.
+- Nenhuma regra nova do Firebase: a ficha automática fica dentro do próprio cartão (`card.auto`) em `tv-map:characters`, e as regras da mesa dentro da configuração da campanha.
+
+### Como testei
+- 101 testes de lógica e de tela (Node), todos verdes; as telas também foram testadas contra XSS (nome e conceito com HTML saem escapados) e contra o vazamento de PE/Sanidade.
+- `tests/conferir-livro.mjs` lê os dois livros e compara tabela por tabela (PV, PD, grau, perícias, limites, os 20 níveis das três classes e as 46 origens): **OK, 418 conferências**. Provei que ele pega erro trocando valores de propósito.
+- Roteiro no Chromium (celular 390×844) em `tests/ui-fumaca.mjs`: gaveta → colocar no mapa → criação nos seis passos (Policial + Combatente) → PV 23 / PD 7 → concluir → subir ao nível 2 (PV 30 / PD 11) → resolver a trilha → NEX do mestre → Regras da mesa → "Criar personagem" numa ficha antiga → **regressão da ficha antiga** (abas, barras e treino manual iguais a antes). Sem erro no console e sem barra de rolagem horizontal. Também provei que ele reprova quando eu quebro de propósito o bloqueio do treino, do PV máximo, da pendência e do "só o mestre sobe".
+
+### Revisão final e correções
+Um revisor independente leu a fase inteira e achou um problema grave e cinco importantes; todos foram corrigidos, cada um com um teste que primeiro falhou:
+- **Firebase apaga lista e objeto vazios.** Depois de salvar e recarregar, a ficha automática perdia `treino`, `escolhas` e as listas de perícias da criação, e a criação travava com erro. Agora o motor tem `TVOP.normalizar`, que devolve o que sumiu (e conserta número em texto, classe ou origem desconhecida e lixo parecido); todas as funções do motor, as telas e o `ensureCard` passam por ele. Como o modo local não apaga nada, os testes simulam o que o Firebase faz (Node e navegador).
+- **Trocar de classe** não deixa mais uma perícia livre da origem repetida com a que a classe nova já dá.
+- **Dados danificados** não derrubam mais o painel: números em texto não viram HTML, uma classe inexistente não quebra a tela, um erro inesperado vira aviso em português e a ficha com defeito mostra "dados inválidos" sem apagar nada.
+- **Criar personagem** pergunta antes e guarda cópia dos dados antigos; **NPC e Modelo** da gaveta não entram no assistente; **Concluir** e **Subir de nível** pedem confirmação.
+- O teste de navegador ficou determinístico (o botão Ficha do dock alterna abrir/fechar e o teste clicava sem olhar o estado).
+
+### O que NÃO foi verificado — leia antes de jogar
+- A ficha voltando do **Firebase de verdade**: simulei no teste o que o banco faz (some lista e objeto vazios), mas não rodei contra o banco real.
+- Sincronização real entre aparelhos com Firebase (os roteiros rodam em modo local) e as **regras que estão publicadas hoje**: só li os arquivos `firebase-rules.SUGESTAO-v*.json`, que não validam campo da ficha.
+- Toque em celular físico e leitor de tela.
+- O **efeito numérico dos poderes de origem** (Calejado, Dedicação, Cicatrizes…): são só resumo e custo; não alteram PV/PD sozinhos.
+- As páginas citadas nas regras e nas origens são as de início da seção; o livro cita "Nível e NEX" ora na p. 98, ora na p. 99. Usei a do título (99).
+
+### Para você conferir (decisões que tomei por você)
+- **Grau de treinamento:** no nível 7 só dá treinado → veterano; veterano → expert só a partir do nível 14 (o texto do livro é ambíguo no NEX 35%). Se a sua mesa joga diferente, é uma linha no motor.
+- **Origens Cultista Arrependido e Vítima:** seguem o JSD (sem a penalidade inicial; +1d20 em Vontade contra medo).
+- **Sobra de pontos de atributo** na criação não trava o "Continuar" (só excesso trava); a tela mostra quantos faltam gastar.
+- **Criação concluída e nível subido não voltam atrás** pela tela (evita trocar de classe depois de treinos e níveis). Por isso as duas ações pedem confirmação. Se alguém errar, o mestre recria o personagem; um caminho de correção fica para a fase seguinte.
+- **Perícia livre repetida:** a tela nem oferece a que a origem ou a classe já deu.
+
+### Para testar no seu aparelho
+1. Gaveta → **Novo** → crie "Teste" → **Colocar** no mapa → abra a **Ficha**: o assistente de criação aparece.
+2. Passe pelos seis passos escolhendo Policial + Combatente; tente gastar atributos a mais e veja o "Continuar" travar. Conclua e confira PV e PD na ficha.
+3. Como mestre, toque em **Subir de nível**: veja o ganho, a pendência de trilha e preencha o nome da trilha.
+4. **Mesa → Ajustes (chip da campanha)**: veja as quatro regras; ligue e desligue *Ferimentos Debilitantes* e salve.
+5. Num token com ficha **antiga**, toque em **Criar personagem**: ele pergunta antes, e os dados antigos ficam guardados.
+6. Na gaveta, como mestre, crie um **NPC** e um **Modelo**: eles abrem com a ficha rápida, sem o assistente.
+
+### O que fica para as fases 2 a 4
+- **Fase 2:** trilhas e poderes (catálogo, escolha pelo nome em vez de texto livre) e poderes gerais; aplicar o efeito dos poderes na ficha.
+- **Fase 3:** rituais e NEX (aprender ritual soma NEX sozinho) e o histórico de exposição.
+- **Fase 4:** itens do livro (catálogo separado do de loot do Tau Volantis), Ferimentos Debilitantes automáticos e os efeitos numéricos dos poderes de origem.
+- **Ainda sem fase marcada:** patente e prestígio como campos da ficha (já decidido que viram campos).

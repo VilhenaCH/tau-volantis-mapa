@@ -3275,3 +3275,87 @@ body.roster-placing #map{ cursor:crosshair; }
 .guia-row.ok .guia-n{ color:var(--ink-dim); }
 .guia-row .inv-mini-btn{ min-width:4.4rem; justify-content:center; }
 @media (prefers-reduced-motion: reduce){ .guia-convite{ animation:none; } .guia-q{ transition:none; } }
+
+/* ---------- ficha automática de Ordem Paranormal (opa-*): criação guiada, próximo nível, regras da mesa ---------- */
+.opa-criacao, .opa-prox{ display:flex; flex-direction:column; gap:12px; padding:14px; margin:0 0 12px; border:1px solid var(--hair); border-radius:16px; background:var(--s1); }
+.opa-criacao .inv-mini-btn, .opa-prox .inv-mini-btn{ min-height:var(--tap-min); justify-content:center; }
+.opa-passos{ list-style:none; margin:0; padding:0 0 4px; display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; scroll-snap-type:x proximity; }
+.opa-passos::-webkit-scrollbar{ display:none; }
+.opa-passos li{ flex:none; scroll-snap-align:start; }
+.opa-passo{ display:flex; align-items:center; gap:8px; min-height:var(--tap-min); padding:0 14px 0 8px; border:1px solid var(--hair); border-radius:var(--r-pill); background:var(--s2); color:var(--ink-dim); font:600 0.8125rem var(--f-body); cursor:pointer; transition:border-color var(--t-in) var(--ease-out), background var(--t-in) var(--ease-out); }
+.opa-passo .opa-n{ display:inline-grid; place-items:center; width:24px; height:24px; border-radius:50%; background:var(--s3); color:var(--ink); font-size:0.75rem; }
+.opa-passo.ok .opa-n{ background:var(--safe); color:#06130a; }
+.opa-passo.on{ border-color:var(--line-hi); background:var(--s3); color:var(--ink); }
+.opa-corpo{ display:flex; flex-direction:column; gap:10px; min-width:0; }
+.opa-h{ margin:0; font:600 1.0625rem var(--f-display); color:var(--ink); }
+.opa-pontos{ margin:0; font:600 0.9375rem var(--f-display); color:var(--ink); }
+.opa-pontos.bad{ color:var(--hazard); }
+.opa-attrs{ list-style:none; margin:0; padding:0; display:grid; gap:6px; }
+.opa-attr{ display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:56px; padding:6px 8px 6px 14px; border:1px solid var(--hair); border-radius:12px; background:var(--s2); }
+.opa-attr-n{ font-size:0.9375rem; color:var(--ink); }
+.opa-attr-n small{ margin-left:8px; font-size:0.75rem; color:var(--ink-dim); }
+.opa-mais{ display:flex; align-items:center; gap:10px; }
+.opa-mais b{ min-width:1.6ch; text-align:center; font:700 1.25rem var(--f-display); color:var(--ink); }
+.opa-pm{ display:grid; place-items:center; width:44px; height:44px; padding:0; border:1px solid var(--line); border-radius:50%; background:var(--s3); color:var(--ink); cursor:pointer; }
+.opa-pm:disabled{ opacity:0.35; cursor:not-allowed; }
+.opa-grid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; }
+.opa-opt{ display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:2px; min-height:var(--tap-min); padding:10px 12px; text-align:left; border:1px solid var(--hair); border-radius:12px; background:var(--s2); color:var(--ink); font:inherit; cursor:pointer; transition:border-color var(--t-in) var(--ease-out), background var(--t-in) var(--ease-out); }
+.opa-opt b{ font-size:0.9375rem; font-weight:600; }
+.opa-opt small{ font-size:0.75rem; line-height:1.35; color:var(--ink-dim); }
+.opa-opt.on{ border-color:var(--line-hi); background:var(--s3); box-shadow:inset 3px 0 0 var(--line-hi); }
+.opa-cls{ min-height:64px; }
+.opa-det{ padding:12px; border:1px solid var(--hair); border-radius:12px; background:var(--s2); font-size:0.875rem; line-height:1.5; color:var(--ink); }
+.opa-det p{ margin:0.35rem 0; }
+.opa-det small{ color:var(--ink-dim); font-size:0.75rem; }
+.opa-grupo{ margin:0; padding:6px 0 0; border:0; min-inline-size:0; }
+.opa-grupo legend{ padding:0; margin-bottom:6px; font:600 0.8125rem var(--f-body); color:var(--ink-dim); }
+.opa-chips{ display:flex; flex-wrap:wrap; gap:6px; }
+.opa-chip{ display:inline-flex; align-items:center; min-height:var(--tap-min); padding:0 14px; border:1px solid var(--hair); border-radius:var(--r-pill); background:var(--s2); color:var(--ink); font:500 0.875rem var(--f-body); cursor:pointer; transition:border-color var(--t-in) var(--ease-out), background var(--t-in) var(--ease-out); }
+.opa-chip small{ margin-left:6px; font-size:0.75rem; color:var(--ink-dim); }
+.opa-chip.on{ border-color:var(--line-hi); background:var(--s3); }
+.opa-chip:disabled{ opacity:0.4; cursor:not-allowed; }
+.opa-resumo{ display:grid; margin:0; }
+.opa-resumo > div{ display:flex; justify-content:space-between; gap:12px; padding:8px 0; border-bottom:1px solid var(--hair); }
+.opa-resumo dt{ flex:none; font-size:0.8125rem; color:var(--ink-dim); }
+.opa-resumo dd{ margin:0; text-align:right; font-size:0.875rem; color:var(--ink); min-width:0; overflow-wrap:anywhere; }
+.opa-erros{ margin:0; padding:10px 12px 10px 28px; border:1px solid rgba(211,87,42,0.55); border-radius:10px; background:rgba(211,87,42,0.08); font-size:0.8125rem; line-height:1.5; color:var(--ink); }
+.opa-nav{ display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; }
+.opa-nav .inv-mini-btn{ flex:1 1 120px; }
+.opa-tag{ display:inline-flex; align-items:center; min-height:22px; padding:0 8px; border:1px solid var(--line); border-radius:var(--r-pill); font-size:0.75rem; color:var(--ink-dim); }
+.opa-prox-h{ display:flex; flex-direction:column; gap:2px; }
+.opa-prox-h b{ font:700 1.25rem var(--f-display); color:var(--ink); }
+.opa-prox-h small{ font-size:0.8125rem; color:var(--ink-dim); }
+.opa-pends{ list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+.opa-pend{ display:grid; gap:8px; padding:12px; border:1px solid var(--hair); border-radius:12px; background:var(--s2); }
+.opa-pend-h{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; }
+.opa-pend-h small{ font-size:0.75rem; color:var(--ink-dim); }
+.opa-pend .opa-tag{ border-color:var(--supply); color:var(--supply); }
+.opa-pend select, .opa-pend input[type="text"]{ width:100%; min-height:var(--tap-min); }
+.opa-grau{ margin:0; padding:0; border:0; min-inline-size:0; display:grid; gap:4px; }
+.opa-grau legend{ padding:0; margin-bottom:4px; font-size:0.8125rem; color:var(--ink-dim); }
+.opa-ck{ display:flex; align-items:center; gap:10px; min-height:var(--tap-min); padding:0 4px; font-size:0.875rem; color:var(--ink); }
+.opa-ck small{ margin-left:auto; font-size:0.75rem; color:var(--ink-dim); }
+.opa-ganho{ display:flex; flex-direction:column; gap:8px; }
+.opa-nums{ display:flex; flex-wrap:wrap; gap:4px 16px; margin:0; font:600 0.9375rem var(--f-display); color:var(--ink); }
+.opa-marcos{ margin:0; padding-left:1.1rem; font-size:0.875rem; line-height:1.5; color:var(--ink); }
+.opa-marcos small{ color:var(--ink-dim); }
+.opa-max{ margin:0; font-size:0.875rem; color:var(--ink-dim); }
+.opa-max b{ color:var(--ink); }
+.opa-feitas summary{ display:flex; align-items:center; min-height:var(--tap-min); cursor:pointer; font-size:0.8125rem; color:var(--ink-dim); }
+.opa-feitas ul{ list-style:none; margin:0; padding:0; }
+.opa-feitas li{ display:flex; justify-content:space-between; gap:12px; padding:6px 0; border-bottom:1px solid var(--hair); font-size:0.8125rem; color:var(--ink-dim); }
+.opa-feitas li b{ color:var(--ink); font-weight:600; text-align:right; overflow-wrap:anywhere; }
+.ox-lb.opa-ro{ justify-content:center; min-height:56px; padding:0 12px; border:1px solid var(--hair); border-radius:12px; background:var(--s2); }
+.opa-ro b{ font:700 1.125rem var(--f-display); color:var(--ink); }
+.opa-regras{ display:grid; gap:10px; }
+.opa-regra{ display:grid; gap:6px; padding:12px; border:1px solid var(--hair); border-radius:12px; background:var(--s2); }
+.opa-regra .hub-hint{ margin:0; }
+.opa-regra-t{ display:flex; flex-direction:column; gap:2px; }
+.opa-regra-t b{ font-size:0.9375rem; color:var(--ink); }
+.opa-regra-t small{ font-size:0.75rem; color:var(--ink-dim); }
+.opa-regra .opa-tag{ justify-self:start; }
+.opa-sw{ justify-self:start; min-height:var(--tap-min); padding:0 18px; border:1px solid var(--line); border-radius:var(--r-pill); background:var(--s3); color:var(--ink); font:600 0.875rem var(--f-body); cursor:pointer; transition:border-color var(--t-in) var(--ease-out), color var(--t-in) var(--ease-out); }
+.opa-sw.on{ border-color:var(--safe); color:var(--safe); }
+.opa-sw:disabled{ opacity:0.5; cursor:not-allowed; }
+@media (min-width:640px){ .opa-grid{ grid-template-columns:repeat(auto-fill, minmax(180px, 1fr)); } }
+@media (prefers-reduced-motion: reduce){ .opa-passo, .opa-opt, .opa-chip, .opa-sw{ transition:none; } }

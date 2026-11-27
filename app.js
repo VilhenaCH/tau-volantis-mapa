@@ -6041,7 +6041,8 @@
       cardModules: Object.assign({}, DEFAULT_CARD_MODULES, c.cardModules || {}),
       // sistema fixo: Ordem Paranormal (segundo recurso: PD). Só a progressão é escolha da mesa.
       systemId: 'ordem',
-      progressionMode: c.progressionMode === 'nex_only' ? 'nex_only' : 'nex_level',
+      progressionMode: c.progressionMode === 'nex_only' ? 'nex_only' : 'nex_level',   // só vale para fichas antigas (sem card.auto)
+      regrasMesa: TVOPRegras.ativas(c.regrasMesa),   // regras da mesa: as fixas sempre ligadas, as opcionais conforme o mestre
       // lugares reais do OpenStreetMap: categorias ligadas e quando aparecem ('all' = sempre; 'near' = só perto de um token)
       places: { cats: Object.assign({}, c.places && c.places.cats), reveal: c.places && c.places.reveal === 'near' ? 'near' : 'all' }
     };
@@ -6335,6 +6336,7 @@
     if(parseInt(d.lootMax, 10) < parseInt(d.lootMin, 10)){ toast('O máximo de itens por saque não pode ser menor que o mínimo.', true); return; }
     const config = Object.assign({}, (campaignMeta && campaignMeta.config) || {}, {
       systemId:'ordem', progressionMode:d.progressionMode === 'nex_only' ? 'nex_only' : 'nex_level',
+      regrasMesa:TVOPRegras.REGRAS.reduce((o, r) => { if(r.tipo === 'opcional') o[r.id] = TVOPRegras.ativas(d.regrasMesa)[r.id]; return o; }, {}),
       invMode:d.invMode, invLimit:Math.max(1, parseInt(d.invLimit, 10) || 20),
       decimals:Math.min(6, Math.max(0, parseInt(d.decimals, 10) || 0)),
       lootMin:Math.min(8, Math.max(0, parseInt(d.lootMin, 10) || 0)),
@@ -6721,6 +6723,7 @@
     if(!card.reminders) card.reminders = [];
     if(!card.skills) card.skills = [];
     if(!card.needs) card.needs = {};
+    if(card.auto) card.auto = TVOP.normalizar(card.auto);     // o Firebase não guarda [] nem {}: devolve o que sumiu
     return card;
   }
   const cardTimers = {};
@@ -6936,6 +6939,7 @@
 
   // ---------- painel "Mesa de jogo" ----------
   const esc = escapeHtml;
+  const opaUi = TVOPUi.criar({ esc, ic });   // telas da ficha automática (criação guiada, próximo nível, regras da mesa)
   // Grupos de abas (f23): a antiga "Mesa de jogo" de 8 abas foi repartida.
   //  ficha  → coluna da esquerda (computador) ou gaveta (celular)
   //  mesa   → painel Mesa (Feed, Grupo, Diário, Mundo, Ofício): coluna da direita ou folha
@@ -7186,7 +7190,7 @@
         return `<div class="need-row"><span>${n[1]}</span><button type="button" class="die-btn" data-act="need" data-n="${n[0]}" data-d="-1" ${dis} aria-label="Reduzir ${n[1]}">−</button><b class="need-v">${NEED_LEVELS[v]}</b><button type="button" class="die-btn" data-act="need" data-n="${n[0]}" data-d="1" ${dis} aria-label="Aumentar ${n[1]}">+</button></div>`;
       }).join('');
     }
-    if(ordem && edit && xs) html += `<div class="hub-label">Formato da ficha</div><button type="button" class="inv-mini-btn" data-act="op-revert">Voltar ao formato antigo</button><p class="hub-hint">Os dados antigos (perícias e recursos) foram guardados na migração e voltam como estavam.</p>`;
+    if(ordem && edit && xs && !card.auto) html += `<div class="hub-label">Formato da ficha</div><button type="button" class="inv-mini-btn" data-act="op-revert">Voltar ao formato antigo</button><p class="hub-hint">Os dados antigos (perícias e recursos) foram guardados na migração e voltam como estavam.</p>`;
     return html + '</div>';
   }
 
@@ -7245,7 +7249,7 @@
     if(!hub.cfgDraft){
       const c = cfg();
       hub.cfgDraft = { name:campaignMeta ? campaignMeta.name : '', system:campaignMeta ? campaignMeta.system || '' : '', invMode:c.invMode, invLimit:c.invLimit, decimals:c.decimals, lootMin:c.lootMin, lootMax:c.lootMax,
-        weights:Object.assign({}, c.weights), espMode:c.espMode, modules:Object.assign({}, c.modules), cardModules:Object.assign({}, c.cardModules), progressionMode:c.progressionMode,
+        weights:Object.assign({}, c.weights), espMode:c.espMode, modules:Object.assign({}, c.modules), cardModules:Object.assign({}, c.cardModules), progressionMode:c.progressionMode, regrasMesa:Object.assign({}, c.regrasMesa),
         placeCats:Object.assign({}, c.places.cats), placeReveal:c.places.reveal };
     }
     const d = hub.cfgDraft;
@@ -7260,6 +7264,8 @@
       <button type="button" class="mx-go" data-act="camp-create">Criar campanha</button>`;
     const cfgBody = `<div class="mx-grid">${mxF('Nome', `<input type="text" data-bind="cd.name" value="${esc(d.name)}" placeholder="Nome" maxlength="60">`)}${mxF('Sistema', `<input type="text" data-bind="cd.system" value="${esc(d.system)}" placeholder="Opcional" maxlength="80">`)}</div>
       ${mxF('Progressão', `<select data-bind="cd.progressionMode" aria-label="Progressão do personagem">${opt('nex_level', 'NEX + Nível', d.progressionMode)}${opt('nex_only', 'Só NEX', d.progressionMode)}</select>`, '', 'div')}
+      <div class="mx-gt">Regras da mesa</div>
+      ${opaUi.renderRegras(d.regrasMesa, isMaster())}
       <div class="mx-gt">Módulos</div>
       <div class="mx-list">${Object.keys(modLabels).map(k => mxTog(modLabels[k][0], modLabels[k][1], `data-bind="cd.modules.${k}"${k === 'places' ? ' data-rerender' : ''}`, d.modules[k])).join('')}</div>
       ${PLACES_ON && d.modules.places ? `<div class="mx-gt">Lugares reais</div>
@@ -7432,9 +7438,11 @@
   const rsEl = id => document.getElementById(id);
   const rosterUid = () => (currentUser ? currentUser.uid : null);
   const rosterNamesOnMap = () => tokens.map(t => t.label || 'Token').concat(pins.filter(p => p.type === 'npc').map(p => p.title || 'NPC'));
-  // ficha inicial de quem nasce na gaveta (Ordem Paranormal, igual à de uma ficha migrada)
-  function rosterStarterCard(name){
-    return { tokenId:'', name, player:'', notes:'', reminders:[], skills:[], needs:{}, systemId:'ordem',
+  // ficha inicial de quem nasce na gaveta. Personagem de jogador entra direto na criação guiada (Ordem automática, nível 1, NEX 0%);
+  // NPC do mestre e Modelo (zumbis, cultistas…) pedem ficha rápida e editável, sem o assistente
+  function rosterStarterCard(e){
+    if(e.kind === 'pc' && !e.tpl) return TVOP.novoCard(e.name);
+    return { tokenId:'', name:e.name, player:'', notes:'', reminders:[], skills:[], needs:{}, systemId:'ordem',
       attributes:{ agi:1, for:1, int:1, pre:1, vig:1 }, meta:{ class:'', origin:'' }, nex:5, level:1, skillsV2:{},
       resources2:{ pv:{ cur:0, max:0 }, pd:{ cur:0, max:0 } }, attacks:[], conditions:[] };
   }
@@ -7574,7 +7582,7 @@
     const kind = master && rsEl('rs-kind') ? rsEl('rs-kind').value : 'pc';
     const e = TVGaveta.nova({ kind, name:rsEl('rs-name').value, tpl:rsEl('rs-tpl').checked, color:kind === 'pc' ? f.color : '', ownerId:rosterUid() }, { novoId:newId, agora:Date.now() });
     e.ownerName = ownerFields().ownerName || null;
-    e.card = rosterStarterCard(e.name);
+    e.card = rosterStarterCard(e);
     if(await rosterSave(e)){ rosterFormShow(null); rosterRender(); toast(e.name + ' está na gaveta.'); }
   }
   // enquanto "Colocar" espera o toque, marcadores e formas ficam transparentes ao toque: qualquer ponto do mapa serve
@@ -8270,10 +8278,92 @@
     await opRecord(id, title, results, pe.bonus ? [{ label:'Fixo', value:pe.bonus }] : [], extra);
     return true;
   }
+  // ---- ficha automática (card.auto): o motor TVOP valida e calcula; a ficha só reflete o resultado ----
+  // Aplica `fn` no estado automático, recalcula os campos derivados e salva. Erro do motor vira aviso e não muda nada.
+  function opAuto(fn, tokenId){
+    const id = tokenId || hub.charToken; if(!opCanEdit(id)) return false;
+    const card = ensureCard(id); if(!card.auto) return false;
+    const antes = card.auto;
+    try{
+      card.auto = fn(card.auto);
+      TVOP.aplicarNaFicha(card);
+    }catch(e){
+      card.auto = antes;
+      // o motor escreve as próprias mensagens em português; erro de programação (TypeError…) vira um aviso genérico
+      toast(e instanceof TypeError || e instanceof ReferenceError || e instanceof RangeError ? 'Não deu para aplicar essa mudança na ficha. Atualize a página e tente de novo.' : e.message, true);
+      return false;
+    }
+    scheduleSaveCard(id); renderHub(); hudMiniChanged();
+    return true;
+  }
+  // "Criar personagem" numa ficha no formato antigo: guarda cópia dos dados antigos (como a migração) e começa a criação guiada
+  function opaIniciar(){
+    const id = hub.charToken; if(!opCanEdit(id, 'Só o dono do personagem (ou o mestre) cria a ficha.')) return;
+    const card = ensureCard(id); if(card.auto) return;
+    if(!window.confirm('Criar o personagem do zero nesta ficha? Atributos, NEX, nível, perícias e recursos de agora saem da ficha (uma cópia fica guardada). Para manter o que já está aqui, use Migrar.')) return;
+    const novo = TVOP.novoCard(card.name || '');
+    card.skillsLegacy = JSON.parse(JSON.stringify(card.skills || []));
+    card.resLegacy = JSON.parse(JSON.stringify(card.res || {}));
+    const antes = {};
+    ['systemId', 'attributes', 'meta', 'nex', 'level', 'skillsV2', 'resources2'].forEach(k => { if(card[k] !== undefined) antes[k] = JSON.parse(JSON.stringify(card[k])); });
+    card.opAntes = antes;                                                      // cópia do que a criação vai trocar
+    ['systemId', 'attributes', 'meta', 'nex', 'level', 'skillsV2', 'resources2', 'auto'].forEach(k => { card[k] = novo[k]; });
+    if(!card.attacks) card.attacks = [];
+    if(!card.conditions) card.conditions = [];
+    scheduleSaveCard(id); renderHub(); hudMiniChanged();
+    toast('Criação iniciada. Siga os passos para montar o personagem. Os dados antigos ficaram guardados.');
+  }
+  // Resolve uma pendência: o campo vem de [data-opa-val] dentro da linha (vários checkboxes marcados valem como lista)
+  function opaResolver(marcoId, el){
+    const linha = el.closest('[data-opa-row]'); if(!linha) return;
+    const campos = Array.from(linha.querySelectorAll('[data-opa-val]'));
+    const valor = campos.length && campos[0].type === 'checkbox' ? campos.filter(c => c.checked).map(c => c.value) : (campos[0] ? campos[0].value : '');
+    opAuto(a => TVOP.resolver(a, marcoId, valor));
+  }
+  // Liga ou desliga uma regra opcional no rascunho de Ajustes (o saveConfig grava)
+  function opaRegra(id){
+    if(!isMaster()){ toast('Só o mestre muda as regras da mesa.', true); return; }
+    const d = hub.cfgDraft, r = TVOPRegras.REGRAS.find(x => x.id === id);
+    if(!d || !r || r.tipo !== 'opcional') return;
+    d.regrasMesa = d.regrasMesa || {};
+    d.regrasMesa[id] = !TVOPRegras.ativas(d.regrasMesa)[id];
+    renderHub();
+  }
+  function opaAction(act, el){
+    const D = el.dataset;
+    switch(act){
+      case 'opa-iniciar': opaIniciar(); break;
+      case 'opa-passo': opAuto(a => TVOP.irParaPasso(a, D.p)); break;
+      case 'opa-attr': opAuto(a => TVOP.ajustarAtributo(a, D.a, Number(D.d))); break;
+      case 'opa-origem': opAuto(a => TVOP.escolherOrigem(a, D.id)); break;
+      case 'opa-classe': opAuto(a => TVOP.escolherClasse(a, D.id)); break;
+      case 'opa-pericia': opAuto(a => TVOP.alternarPericia(a, D.src, D.id)); break;
+      case 'opa-concluir':
+        if(!window.confirm('Concluir a criação? Depois de concluída, atributos, origem, classe e perícias não podem mais ser mudados nesta ficha.')) break;
+        if(opAuto(a => TVOP.finalizarCriacao(a))) toast('Criação concluída.');
+        break;
+      case 'opa-subir': {
+        if(!isMaster()){ toast('Só o mestre sobe o nível.', true); break; }
+        const prox = TVOP.proximoNivel(ensureCard(hub.charToken).auto);
+        if(prox && !window.confirm('Subir para o nível ' + prox.nivel + '? Não dá para desfazer: o PV e o PD máximos mudam na hora.')) break;
+        let nivel = 0;
+        if(opAuto(a => { const r = TVOP.subirNivel(a); nivel = r.nivel; return r; })) toast('Subiu para o nível ' + nivel + '.');
+        break;
+      }
+      case 'opa-resolver': opaResolver(D.id, el); break;
+      case 'opa-regra': opaRegra(D.id); break;
+    }
+  }
   function opSetField(f, raw){
     const id = hub.charToken; if(!opCanEdit(id)){ renderHub(); return; }
     const card = ensureCard(id), n = Math.round(opNum(raw));
-    if(f === 'nex'){ let best = OP_NEX[0]; OP_NEX.forEach(x => { if(Math.abs(x - n) < Math.abs(best - n)) best = x; }); card.nex = best; }
+    if(card.auto){
+      // ficha automática: o nível só sobe pelo botão do mestre; o NEX é só do mestre, de 0 a 99, sem arredondar para múltiplos de 5
+      if(f !== 'nex' || !isMaster()){ if(f === 'nex') toast('Só o mestre muda o NEX.', true); renderHub(); return; }
+      card.auto.nex = Math.max(0, Math.min(99, n || 0));
+      TVOP.aplicarNaFicha(card);
+    }
+    else if(f === 'nex'){ let best = OP_NEX[0]; OP_NEX.forEach(x => { if(Math.abs(x - n) < Math.abs(best - n)) best = x; }); card.nex = best; }
     else if(f === 'level') card.level = Math.max(1, Math.min(20, n || 1));
     else return;
     scheduleSaveCard(); renderHub(); hudMiniChanged();
@@ -8281,7 +8371,9 @@
   // toca na bolinha n: define o nível n; tocar de novo na última acesa tira um nível
   function opSetTrain(key, lvl){
     const id = hub.charToken; if(!opCanEdit(id)) return;
-    const card = ensureCard(id), s = (card.skillsV2 || {})[key]; if(!s) return;
+    const card = ensureCard(id);
+    if(card.auto){ toast('O treinamento vem da criação e dos níveis.'); return; }
+    const s = (card.skillsV2 || {})[key]; if(!s) return;
     const ks = Object.keys(OP_TRAIN), cur = Math.max(0, ks.indexOf(s.training || 'none')), n = Math.max(0, Math.min(ks.length - 1, Math.round(opNum(lvl))));
     s.training = ks[n === cur ? n - 1 : n];
     scheduleSaveCard(); renderHub();
@@ -8338,8 +8430,10 @@
     const id = hub.charToken;
     if(!edit || opSkipped(id)) return '';
     const empty = !(card.skills || []).length && !Object.keys(card.res || {}).length;
-    return `<div class="op-banner" role="region" aria-label="Formato da ficha"><p>${empty ? 'Ficha vazia. Começar no formato de Ordem Paranormal?' : 'Formato antigo. Migrar para Ordem Paranormal?'}</p>
-      <div class="inv-item-actions"><button type="button" class="inv-mini-btn primary" data-act="op-migrate">Migrar</button><button type="button" class="inv-mini-btn" data-act="op-keep">Manter antigo</button></div></div>`;
+    const temOrdem = ['attributes', 'meta', 'skillsV2', 'resources2'].some(k => card[k] && Object.keys(card[k]).length);   // ficha que já foi Ordem e voltou ao formato antigo
+    const vazia = empty && !temOrdem;      // só numa ficha de verdade vazia o destaque vai para "Criar personagem"; com dados, o seguro é Migrar
+    return `<div class="op-banner" role="region" aria-label="Formato da ficha"><p>${vazia ? 'Ficha vazia. Começar no formato de Ordem Paranormal?' : 'Formato antigo. Migrar para Ordem Paranormal?'}</p>
+      <div class="inv-item-actions"><button type="button" class="inv-mini-btn${vazia ? '' : ' primary'}" data-act="op-migrate">Migrar</button>${card.auto ? '' : `<button type="button" class="inv-mini-btn${vazia ? ' primary' : ''}" data-act="opa-iniciar">Criar personagem</button>`}<button type="button" class="inv-mini-btn" data-act="op-keep">Manter antigo</button></div></div>`;
   }
   function renderReminders(card, dis){
     return `<div class="hub-label">Lembretes da mesa</div>
@@ -8355,7 +8449,7 @@
   }
   function opMeter(card, k, dis){
     const r = opRes(card, k), pct = r.max > 0 ? Math.max(0, Math.min(100, Math.round(r.cur / r.max * 100))) : 0, low = r.max > 0 && r.cur / r.max < 0.3, nm = OP_RES[k];
-    const inp = (f, v, lab) => `<input class="ox-vit-in ox-vit-${f}" type="number" inputmode="numeric" min="0" data-res="${k}" data-f="${f}" value="${v}" aria-label="${esc(nm[1])}: ${lab}" ${dis}>`;
+    const inp = (f, v, lab) => `<input class="ox-vit-in ox-vit-${f}" type="number" inputmode="numeric" min="0" data-res="${k}" data-f="${f}" value="${v}" aria-label="${esc(nm[1])}: ${lab}" ${f === 'max' && card.auto ? 'disabled title="Calculado pela classe, pelo nível e pelos atributos"' : dis}>`;
     return `<div class="ox-vit ox-vit-${k}${low ? ' low' : ''}" style="--c:${nm[2]};--p:${pct}%;--pn:${pct / 100}" role="group" aria-label="${esc(nm[1])}"><i class="ox-vit-fill" aria-hidden="true"></i>
       <span class="ox-vit-k">${low ? ic('alert', 14) : ''}${nm[0]}</span>${inp('cur', r.cur, 'atual')}<span class="ox-vit-sep" aria-hidden="true">/</span>${inp('max', r.max, 'máximo')}</div>`;
   }
@@ -8365,6 +8459,7 @@
     if(!OP_RES[k] || (f !== 'cur' && f !== 'max')) return;
     if(!opCanEdit(id)){ renderHub(); return; }
     const card = ensureCard(id); card.resources2 = card.resources2 || {};
+    if(card.auto && f === 'max'){ renderHub(); return; }     // o máximo vem da classe, do nível e de Vigor/Presença
     const r = card.resources2[k] = card.resources2[k] || { cur:0, max:0 };
     const v = Math.max(0, Math.round(opNum(raw)));
     if(f === 'max'){ r.max = v; if(v > 0 && opNum(r.cur) > v) r.cur = v; }
@@ -8380,7 +8475,7 @@
     } else setTimeout(hubChanged, 0);
   }
   function opCardHead(h, card, dis){
-    const meta = card.meta || {}, nex = card.nex == null ? 5 : card.nex, lvl = card.level == null ? 1 : card.level, nexLevel = cfg().progressionMode !== 'nex_only';
+    const meta = card.meta || {}, nex = card.nex == null ? 5 : card.nex, lvl = card.level == null ? 1 : card.level, nexLevel = !!card.auto || cfg().progressionMode !== 'nex_only';   // ficha automática sempre mostra o nível
     const el = opElemOk(meta.element), d = opDefense(card), pt = opPortraitData(h), nm = card.name || h.name || '';
     const sub = [meta.class, meta.origin].filter(Boolean).join(' · ');
     const sh = (k, lab, icn, val, how, main) => `<button type="button" class="ox-sh${main ? ' main' : ''}" data-act="op-tab" data-t="combate" title="${esc(how)}" aria-label="${lab}: ${val}. ${esc(how)}. Abrir defesas"><small>${ic(icn, 12)}${k}</small><b>${val}</b></button>`;
@@ -8406,15 +8501,19 @@
   const opNumFld = (lab, path, val, dis) => `<label class="ox-lb">${lab}<input type="number" inputmode="numeric" data-bind="${path}" data-num data-sheet value="${esc(String(val))}" ${dis}></label>`;
   const opTopFld = (lab, f, val, suf, dis) => `<label class="ox-lb">${lab}<span class="ox-sfx"><input type="number" inputmode="numeric" data-opf="${f}" value="${esc(String(val))}" ${dis}>${suf ? `<em>${suf}</em>` : ''}</span></label>`;
   function renderOpAgente(card, dis){
-    const nexLevel = cfg().progressionMode !== 'nex_only', meta = card.meta || {}, nex = card.nex == null ? 5 : card.nex, lvl = card.level == null ? 1 : card.level;
-    const edit = !!hub.opAttrEdit && !dis;
-    return `<div class="ox-pwrap"><div class="ox-ptop"><b>Atributos</b>
-      <div class="ox-seg" role="group" aria-label="Modo dos atributos"><button type="button" data-act="op-attr-mode" data-m="roll" aria-pressed="${!edit}">Rolar</button><button type="button" data-act="op-attr-mode" data-m="edit" aria-pressed="${edit}" ${dis}>Editar</button></div></div>
+    const au = !!card.auto, nexLevel = cfg().progressionMode !== 'nex_only', meta = card.meta || {}, nex = card.nex == null ? 5 : card.nex, lvl = card.level == null ? 1 : card.level;
+    const edit = !!hub.opAttrEdit && !dis && !au;                     // em ficha automática os atributos vêm da criação e dos níveis
+    const ro = (lab, val) => `<div class="ox-lb opa-ro"><span>${lab}</span><b>${esc(String(val))}</b></div>`;
+    const nexFld = au && !isMaster() ? ro('NEX', nex + '%') : opTopFld('NEX', 'nex', nex, '%', dis);
+    const lvlFld = au ? ro('Nível', lvl) : (nexLevel ? opTopFld('Nível', 'level', lvl, '', dis) : '');
+    const lock = au ? 'disabled' : dis;
+    return (au ? opaUi.renderProximoNivel(card, isMaster(), dis) : '') + `<div class="ox-pwrap"><div class="ox-ptop"><b>Atributos</b>
+      <div class="ox-seg" role="group" aria-label="Modo dos atributos"><button type="button" data-act="op-attr-mode" data-m="roll" aria-pressed="${!edit}">Rolar</button><button type="button" data-act="op-attr-mode" data-m="edit" aria-pressed="${edit}" ${au ? 'disabled' : dis}>Editar</button></div></div>
       ${opPentagon(card, edit, dis)}</div>
-      <div class="ox-two">${opTopFld('NEX', 'nex', nex, '%', dis)}${nexLevel ? opTopFld('Nível', 'level', lvl, '', dis) : ''}</div>
+      <div class="ox-two">${nexFld}${lvlFld}</div>
       <div class="hub-label">Personagem</div>
       <input type="text" data-bind="card.name" data-sheet value="${esc(card.name)}" placeholder="Nome" aria-label="Nome" ${dis}>
-      <div class="ox-two"><input type="text" data-bind="card.meta.class" data-sheet value="${esc(meta.class || '')}" placeholder="Classe" aria-label="Classe" ${dis}><input type="text" data-bind="card.meta.origin" data-sheet value="${esc(meta.origin || '')}" placeholder="Origem" aria-label="Origem" ${dis}></div>
+      <div class="ox-two"><input type="text" data-bind="card.meta.class" data-sheet value="${esc(meta.class || '')}" placeholder="Classe" aria-label="Classe" ${lock}><input type="text" data-bind="card.meta.origin" data-sheet value="${esc(meta.origin || '')}" placeholder="Origem" aria-label="Origem" ${lock}></div>
       <input type="text" data-bind="card.player" data-sheet value="${esc(card.player)}" placeholder="Jogador" aria-label="Jogador" ${dis}>
       <label class="ox-lb">Afinidade<select data-bind="card.meta.element" data-rerender ${dis}><option value="">Nenhuma</option>${OP_ELEM_KEYS.map(k => opt(k, OP_ELEM[k].n, meta.element || '')).join('')}</select></label>`;
   }
@@ -8540,7 +8639,17 @@
       ${habs.map(x => opAbilityCard(card, x[0], x[1], dis)).join('') || `<p class="hub-hint">${(card.abilities || []).length ? 'Nenhuma habilidade com esse filtro.' : 'Nenhuma habilidade ainda (classe, trilha, poderes paranormais…).'}</p>`}
       <button type="button" class="inv-mini-btn" data-act="op-p-new" data-k="hab" ${dis}>${ic('plus', 16)} Nova habilidade</button>`;
   }
+  // ficha automática com dados que o app não entende não pode derrubar o painel inteiro: mostra um aviso e não apaga nada
   function renderFichaOrdem(h, card, dis){
+    try{ return renderFichaOrdemCorpo(h, card, dis); }
+    catch(e){
+      if(!card.auto) throw e;
+      console.warn('Ficha automática inválida', e);
+      return '<div class="ox"><p class="opa-invalida hub-hint" role="alert">Esta ficha automática tem dados inválidos e não pôde ser aberta. Nada foi apagado: peça ao mestre para conferir ou recriar o personagem.</p></div>';
+    }
+  }
+  function renderFichaOrdemCorpo(h, card, dis){
+    if(card.auto && card.auto.criacao && !card.auto.criacao.concluida) return `<div class="ox" data-optab="criacao">${opaUi.renderCriacao(card, dis)}</div>`;
     const tab = OP_TABS.some(t => t[0] === hub.opTab) ? hub.opTab : 'agente';
     const body = tab === 'pericias' ? renderOpPericias(card, dis) : tab === 'combate' ? renderOpCombate(card, dis) : tab === 'poderes' ? renderOpPoderes(card, dis) : renderOpAgente(card, dis);
     return `<div class="ox" data-optab="${tab}">${opCardHead(h, card, dis)}
@@ -8609,6 +8718,7 @@
   [hubBody, fpHead, fichapBody, mesaBody].forEach(wireHubRoot);
   function findShortcut(el){ return allShortcuts().find(s => s.id === el.dataset.id && s.scope === el.dataset.scope); }
   function hubAction(act, el){
+    if(act.indexOf('opa-') === 0){ opaAction(act, el); return; }
     const D = el.dataset;
     switch(act){
       case 'tab': hub.tab = D.tab; renderHub(); break;
