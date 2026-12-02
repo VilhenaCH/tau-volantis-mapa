@@ -864,3 +864,73 @@ Um revisor independente leu a fase inteira e achou um problema grave e cinco imp
 - **Fase 3:** rituais e NEX (aprender ritual soma NEX sozinho) e o histórico de exposição.
 - **Fase 4:** itens do livro (catálogo separado do de loot do Tau Volantis), Ferimentos Debilitantes automáticos e os efeitos numéricos dos poderes de origem.
 - **Ainda sem fase marcada:** patente e prestígio como campos da ficha (já decidido que viram campos).
+
+
+# Rodada f28 e f29 — Ficha automática: limpeza e fases 2, 3 e 4
+
+Continuação da fase 1. Agora a ficha de Ordem Paranormal é **só a automática**, com poderes, trilhas, rituais, NEX e itens. Continua valendo: **só PV, PD, nível e NEX** (nada de PE nem Sanidade em tela, dado ou texto, fora o nome oficial do poder "A Sanidade Está Lá Fora" e a regra *Jogando Sem Sanidade*); só agentes (Combatente, Especialista, Ocultista); **pendência nunca trava a ficha** (só avisa); resumos sempre em palavras próprias, com página.
+
+## Limpeza (antes da fase 2)
+- **Saíram** a ficha antiga de Ordem, a ficha modular vazia, a migração e a reversão, os recursos extras e a progressão configurável.
+- Ficha sem sistema mostra o **menu de sistema**: *Ordem Paranormal* e a mensagem "Novos sistemas em breve". Personagem, NPC e Modelo nascem **sem ficha** e o jogador escolhe o sistema.
+- O Mochila/loot do Tau Volantis **não mudou**.
+
+## Fase 2 — poderes, trilhas e versatilidade
+- `op-poderes.js` (95 poderes: de classe e **gerais**, que os agentes também podem pegar) e `op-trilhas.js` (24 trilhas, 4 habilidades cada), com resumo próprio, página e pré-requisitos.
+- A escolha é **pelo nome, no catálogo**, com busca, requisito e o motivo quando não dá para pegar. As habilidades de trilha (níveis 2, 8, 13 e 20) entram sozinhas.
+- Os **efeitos numéricos** que o livro dá (Defesa, perícias, PV, PD, atributo) são aplicados na ficha; o resto fica como texto. Aba **Poderes** mostra o que a ficha tem e o botão **Usar** que desconta o PD.
+
+## Fase 3 — rituais e NEX
+- `op-rituais.js` (98 rituais: 82 do Livro de Regras e 16 do *Sobrevivendo ao Horror*, com custo por forma — normal, discente e verdadeiro —, DT, alcance e página) e `op-paranormal.js` (33 poderes paranormais e 15 alterações de NEX).
+- **Aprender ritual soma NEX** sozinho; o mestre registra a **exposição**; há histórico das alterações. **Transcender** é opcional e aparece como pendência, nunca obrigatória.
+- Conjurar **desconta PD** (todo custo de PE do livro vira PD) e **pede confirmação antes de passar do limite de PD por turno**.
+
+## Fase 4 — itens, ataque, defesa e ferimentos
+- **Nova aba Itens** (a ficha agora tem Agente · Perícias · Combate · Poderes · Itens). `op-itens.js` guarda o catálogo e as regras (sem tela) e `op-ui-itens.js` gera o HTML.
+- **Catálogo do livro:** 134 itens (46 armas, 6 munições, 3 proteções, 10 acessórios, 10 explosivos, 35 operacionais, 8 medicamentos, 16 paranormais) e 23 modificações. Dá para adicionar o item do catálogo, escolher o elemento (itens elementais) ou criar um **Item livre** (achado, caseiro, amaldiçoado: só nome, categoria, espaços e nota).
+- **Patente e prestígio** (Tabelas do livro): a ficha mostra a patente, o crédito e os **limites por categoria**; passar do limite só **avisa**. Só o **mestre** dá ou tira prestígio.
+- **Carga:** capacidade = 5 × Força (2 com Força 0) + mochilas; sobrecarregado dá −5 na Defesa e em Acrobacia, Crime e Furtividade. Proteção pesada soma o −5 de carga (o livro manda aplicar a penalidade de carga total).
+- **Empunhar e vestir:** arma empunhada vira ataque na aba **Combate** e na rolagem rápida (ataque, dano, crítico, **rajada** nas automáticas, arremesso das armas de arremesso, ataque desarmado sempre disponível). A conta já vem pronta: perícia, atributo de dano, bônus de modificação (certeira, cruel…), munição carregada (dum-dum, explosiva), Golpe Pesado, Balística Avançada, Artista Marcial. Proteção e escudo vestidos entram na **Defesa**, com resistência a dano.
+- **Proficiências** vêm da classe e dos poderes (Armamento Pesado, Proteção Pesada, Ninja Urbano, Balística Avançada, Tanque de Guerra). Sem proficiência na arma: −2d20 no ataque; sem proficiência na proteção: −2d20 em testes de Força e Agilidade. É só **efeito de dado**, a ficha nunca bloqueia.
+- **Ferimentos Debilitantes** (regra opcional da mesa): sorteio do d6 (jogador) ou escolha do atributo (mestre); cada ferimento tira 1d20 dos testes do atributo, e o de Vigor tira 1 PV máximo por nível. Curar devolve. Quando o atributo cai abaixo de 1 dado, rola-se 2 + o que faltou e fica o menor.
+- A Mochila e as armas com munição por tiro do Tau Volantis **continuam do jeito que estavam**; a munição da ficha é abstrata como no livro (a ficha só usa a munição carregada para as modificações).
+
+### Arquivos
+- **Novos:** `op-poderes.js`, `op-trilhas.js`, `op-rituais.js`, `op-paranormal.js`, `op-itens.js`, `op-ui-itens.js`.
+- **Alterados:** `op-motor.js` (poderes, rituais, NEX, proficiências, ferimentos no PV), `op-ui.js`, `op-classes.js`, `app.js`, `index.html` (`?v=f29`), `sw.js` (cache dos novos), `style.css` (`opa-*` e `opi-*`).
+- Nenhuma regra nova do Firebase: tudo fica no cartão (`card.auto` e `card.opi`) em `tv-map:characters`.
+
+### Como testei
+- **259 testes de lógica e de tela** (Node), todos verdes: catálogos, motor, telas (com XSS em nome de item livre), normalização do que o Firebase apaga (lista e objeto vazios) e permissões.
+- `tests/conferir-livro.mjs` lê os dois livros e confere tabela por tabela: **OK, 2014 conferências** (PV/PD, 20 níveis das três classes, 46 origens, poderes, trilhas, 98 rituais, as 46 armas campo a campo, as 3 proteções e o nome de cada item na página citada). Ele achou um erro meu: a **Coronhada** estava como categoria I e o livro põe "−" (não conta como item); corrigi.
+- **Roteiro no Chromium em 390×844** (`tests/ui-fumaca.mjs`): criação nos seis passos, subir de nível, trilha, poder, ritual, NEX, regras da mesa, e agora a aba Itens: adiciona arma e proteção, empunha, veste, ataca pelo Combate, a Defesa soma a proteção, Ferimento de Vigor baixa o PV máximo e Ferimento de Força tira 1d20 do ataque desarmado (cura devolve), item livre. **OK.** Também olhei as telas por captura.
+
+### Revisão final (feita por mim, sem subagente)
+Você pediu para não usar subagentes, então esta revisão foi **minha mesma, não de um revisor independente** — vale menos que a da fase 1. O que achei e corrigi:
+- **Permissão:** qualquer jogador conseguia dar prestígio e escolher ferimento em si mesmo. Agora são do mestre (botões desligados para jogador, e a ação também confere). Teste novo falhou antes e passou depois.
+- **Coronhada** com categoria errada (achada pelo conferidor).
+- Ajustes de tela: botões de prestígio em grade e cabeçalho da seção de armas.
+
+### O que NÃO foi verificado — leia antes de jogar
+- **Firebase real:** o formato novo (`card.opi`) foi testado contra o que o banco apaga (listas e objetos vazios), mas não rodei contra o banco de verdade.
+- **Celular físico e leitor de tela.**
+- **Paraquedas, Traje de mergulho e Traje espacial**: a tabela do suplemento está embaralhada no texto que li; usei categoria I / II / II e espaços 2 / 5 / 5 e marquei **"a conferir"** na tela. Confira no livro de vocês.
+- **Bastão policial:** o alcance "curto" também está marcado a conferir.
+- **Item amaldiçoado:** não existe no catálogo; entra pelo **Item livre**.
+- Efeito numérico dos **poderes de origem** (Calejado, Dedicação…) continua só resumo e custo.
+- Munição **por tiro** não existe na ficha (o livro é abstrato).
+
+### Para você conferir (decisões que tomei por você)
+- **Itens dentro da ficha, não na Mochila:** a Mochila do Tau Volantis controla munição tiro a tiro e peso próprio; o livro de Ordem não. Por isso a ficha tem a sua lista de itens e **as duas coisas convivem**. Se preferir uma só, é decisão de produto, não de código.
+- **Atributo 0 com penalidade:** o livro manda rolar "como se a penalidade fosse bônus e ficar com o pior". Usei **2 + o que faltou** dados, ficando com o menor (atributo 0 = 2d20, −1 = 3d20…).
+- **Ferimento sempre vale quando está na ficha**, mesmo com a regra opcional desligada depois (o mestre cura pelo botão).
+- **Confirmar antes de passar do limite de PD por turno** ao conjurar (só confirma, não bloqueia).
+- **Transcender é opcional** e nunca vira pendência obrigatória.
+- Armas empunhadas passam de 2 mãos: a ficha só avisa.
+
+### Para testar no seu aparelho
+1. Ficha vazia → escolher **Ordem Paranormal** → criar o personagem → aba **Itens**.
+2. Adicione uma **Pistola** e um **Colete** (Proteção leve): empunhe e vista. Na aba **Combate** aparece "Armas da ficha" e a Defesa sobe.
+3. Ligue **Rajada** numa arma automática e ataque.
+4. Como mestre, **Ajustes → Regras da mesa → Ferimentos debilitantes** (salvar) e use o sorteio na aba Itens; veja o PV máximo e os dados.
+5. Como jogador, confira que **Prestígio** e **Ferimento escolhido** ficam desligados.

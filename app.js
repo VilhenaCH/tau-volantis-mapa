@@ -5985,7 +5985,7 @@
   const EXPLORE_STATES = [['desconhecido','Desconhecido'],['conhecido','Conhecido'],['explorado','Explorado'],['esgotado','Esgotado'],['ameaca','Sob ameaça'],['bloqueado','Bloqueado'],['seguro','Seguro']];
   const CRAFT_FAMILIES = [['primeiros-socorros','Primeiros socorros'],['sobrevivencia','Sobrevivência'],['reparo','Reparo']];
   const DEFAULT_MODULES = { card:true, clock:false, needs:false, explore:false, crafting:false, places:false };
-  const DEFAULT_CARD_MODULES = { identity:true, skills:true, notes:true, equip:true };
+  const DEFAULT_CARD_MODULES = { identity:true, notes:true, equip:true };
 
   let campaigns = {};
   let campaignMeta = null;
@@ -6018,7 +6018,7 @@
     sessionForm:{ title:'', date:'', present:[], extra:'' },
     cfgDraft:null, recipeForm:null, joinCode:'', craftMsg:'',
     jf:{ type:'resumo', title:'', text:'', vis:'grupo' }, djFilter:'', djTimeline:false,
-    give:{ name:'', qty:1, to:'' }, bulkPick:[], bulkNeed:'exposicao', bulkDelta:1, resDraft:null, slotDraft:null, backupMsg:''
+    give:{ name:'', qty:1, to:'' }, bulkPick:[], bulkNeed:'exposicao', bulkDelta:1, slotDraft:null, backupMsg:''
   };
   const rollUI = { terms:[{ sign:1, n:1, sides:20 }], modTerm:0, modType:'kh', modVal:1, expr:'', skill:'', bonuses:[], who:'', physical:false, phys:'', note:'', record:true, important:false, discord:false, last:null, scName:'', scScope:'character' };
   let hubDirty = false;
@@ -6036,12 +6036,9 @@
       weights: c.weights || {},
       espMode: !!c.espMode,
       equipSlots: Object.assign({}, DEFAULT_SLOT_CAP, (c.equipSlots && typeof c.equipSlots === 'object') ? c.equipSlots : {}),
-      resources: Array.isArray(c.resources) ? c.resources.filter(r => r && r.key && r.label) : [],
       modules: Object.assign({}, DEFAULT_MODULES, c.modules || {}),
       cardModules: Object.assign({}, DEFAULT_CARD_MODULES, c.cardModules || {}),
-      // sistema fixo: Ordem Paranormal (segundo recurso: PD). Só a progressão é escolha da mesa.
       systemId: 'ordem',
-      progressionMode: c.progressionMode === 'nex_only' ? 'nex_only' : 'nex_level',   // só vale para fichas antigas (sem card.auto)
       regrasMesa: TVOPRegras.ativas(c.regrasMesa),   // regras da mesa: as fixas sempre ligadas, as opcionais conforme o mestre
       // lugares reais do OpenStreetMap: categorias ligadas e quando aparecem ('all' = sempre; 'near' = só perto de um token)
       places: { cats: Object.assign({}, c.places && c.places.cats), reveal: c.places && c.places.reveal === 'near' ? 'near' : 'all' }
@@ -6128,7 +6125,7 @@
     pins = []; tokens = []; shapes = []; routes = [];
     weather = { state:'calmo', updatedAt:null, updatedBy:null };
     inventories = {}; lootLog = []; characters = {}; rolls = {}; recipes = {}; clock = null; campShortcuts = {}; sessions = {}; journal = {}; gmJournal = {}; roster = {}; gmRoster = {};
-    hub.resDraft = null; hub.slotDraft = null; hub.cfgDraft = null;
+    hub.slotDraft = null; hub.cfgDraft = null;
     tacReset(); f23SceneReset();
     rollsSeen = null;
     lootHistory = []; fishHistory = [];
@@ -6335,7 +6332,7 @@
     Object.keys(d.weights || {}).forEach(k => { const n = Number(d.weights[k]); if(!isNaN(n) && n >= 0 && n !== 1) weights[k] = n; });
     if(parseInt(d.lootMax, 10) < parseInt(d.lootMin, 10)){ toast('O máximo de itens por saque não pode ser menor que o mínimo.', true); return; }
     const config = Object.assign({}, (campaignMeta && campaignMeta.config) || {}, {
-      systemId:'ordem', progressionMode:d.progressionMode === 'nex_only' ? 'nex_only' : 'nex_level',
+      systemId:'ordem',
       regrasMesa:TVOPRegras.REGRAS.reduce((o, r) => { if(r.tipo === 'opcional') o[r.id] = TVOPRegras.ativas(d.regrasMesa)[r.id]; return o; }, {}),
       invMode:d.invMode, invLimit:Math.max(1, parseInt(d.invLimit, 10) || 20),
       decimals:Math.min(6, Math.max(0, parseInt(d.decimals, 10) || 0)),
@@ -6343,7 +6340,7 @@
       lootMax:Math.min(8, Math.max(1, parseInt(d.lootMax, 10) || 1)),
       weights, espMode:!!d.espMode, modules:d.modules, cardModules:d.cardModules,
       places:{ cats:d.placeCats || {}, reveal:d.placeReveal === 'near' ? 'near' : 'all' },
-      equipSlots:cfg().equipSlots, resources:cfg().resources
+      equipSlots:cfg().equipSlots
     });
     await DB.update({
       [`campaign-meta/${activeCampaignId}/name`]: (d.name || '').trim() || 'Campanha',
@@ -6721,7 +6718,6 @@
     if(card.player == null) card.player = (t && t.ownerName) || '';
     if(card.notes == null) card.notes = '';
     if(!card.reminders) card.reminders = [];
-    if(!card.skills) card.skills = [];
     if(!card.needs) card.needs = {};
     if(card.auto) card.auto = TVOP.normalizar(card.auto);     // o Firebase não guarda [] nem {}: devolve o que sumiu
     return card;
@@ -6939,6 +6935,7 @@
 
   // ---------- painel "Mesa de jogo" ----------
   const esc = escapeHtml;
+  const opiUi = TVOPUiItens.criar({ esc, ic });   // aba Itens da ficha automática (patente, carga, itens, ferimentos)
   const opaUi = TVOPUi.criar({ esc, ic });   // telas da ficha automática (criação guiada, próximo nível, regras da mesa)
   // Grupos de abas (f23): a antiga "Mesa de jogo" de 8 abas foi repartida.
   //  ficha  → coluna da esquerda (computador) ou gaveta (celular)
@@ -7153,31 +7150,11 @@
     const cm = cfg().cardModules, mods = cfg().modules;
     let html = `<div class="hub-sec">${fichaDocked ? '' : holderSelect('hub.charToken', hub.charToken, false)}
       ${edit ? '' : '<p class="hub-hint">Somente leitura: esta ficha pertence a outra pessoa.</p>'}`;
-    const ordem = card.systemId === 'ordem';
-    if(ordem){
-      // ficha nova (Ordem Paranormal); os campos antigos (anotações, lembretes, necessidades, atalhos) continuam existindo
-      html += renderFichaOrdem(h, card, dis);
-      if(cm.identity && opTabNow() === 'agente') html += renderReminders(card, dis);
-    } else {
-      html += opBanner(card, edit);
-      if(cm.identity){
-        html += `<div class="hub-label">Identidade</div>
-          <input type="text" data-bind="card.name" value="${esc(card.name)}" placeholder="Nome do personagem" ${dis}>
-          <input type="text" data-bind="card.player" value="${esc(card.player)}" placeholder="Jogador" ${dis}>
-          ${renderReminders(card, dis)}`;
-      }
-      if(cm.skills){
-        html += `<div class="hub-label">Perícias e bônus salvos</div>
-          ${(card.skills || []).map((s, i) => `<div class="bonus-row"><input type="text" data-bind="card.skills.${i}.name" value="${esc(s.name)}" placeholder="Perícia" ${dis}>
-            <input type="number" data-bind="card.skills.${i}.bonus" data-num value="${esc(s.bonus)}" aria-label="Bônus" ${dis}>
-            <button type="button" class="inv-mini-btn primary" data-act="skill-use" data-i="${i}" aria-label="Levar para os dados">${ic('dice', 18)}</button>
-            <button type="button" class="inv-mini-btn danger" data-act="skill-del" data-i="${i}" ${dis} aria-label="Remover perícia">${ic('close', 16)}</button></div>`).join('')}
-          <button type="button" class="inv-mini-btn" data-act="skill-add" ${dis}>${ic('plus', 16)} Perícia</button>`;
-      }
-    }
-    const xs = !ordem || opTabNow() === 'agente';       // na ficha de Ordem, notas, equipamento e necessidades ficam na aba Agente
+    if(!card.auto) return html + opaUi.renderEscolhaSistema(dis) + '</div>';     // ficha vazia: só o menu de sistema
+    html += renderFichaOrdem(h, card, dis);
+    if(cm.identity && opTabNow() === 'agente') html += renderReminders(card, dis);
+    const xs = opTabNow() === 'agente';       // notas, equipamento e necessidades ficam na aba Agente
     if(cm.notes && xs) html += `<div class="hub-label">Anotações</div><textarea data-bind="card.notes" rows="4" ${dis}>${esc(card.notes)}</textarea>`;
-    if(!ordem) html += renderFichaExtras(h, card, dis);
     if(cm.equip && xs){
       const eq = equippedItems(h.id);
       html += `<div class="hub-label">Equipamento</div>${eq.length ? '<ul class="craft-ing">' + eq.map(i => `<li>${esc(slotLabel(i.slot))}: ${esc(i.name)}${i.cond != null ? ' · ' + esc(COND_LEVELS[i.cond]) : ''}</li>`).join('') + '</ul>' : '<p class="hub-hint">Nada equipado.</p>'}
@@ -7190,7 +7167,6 @@
         return `<div class="need-row"><span>${n[1]}</span><button type="button" class="die-btn" data-act="need" data-n="${n[0]}" data-d="-1" ${dis} aria-label="Reduzir ${n[1]}">−</button><b class="need-v">${NEED_LEVELS[v]}</b><button type="button" class="die-btn" data-act="need" data-n="${n[0]}" data-d="1" ${dis} aria-label="Aumentar ${n[1]}">+</button></div>`;
       }).join('');
     }
-    if(ordem && edit && xs && !card.auto) html += `<div class="hub-label">Formato da ficha</div><button type="button" class="inv-mini-btn" data-act="op-revert">Voltar ao formato antigo</button><p class="hub-hint">Os dados antigos (perícias e recursos) foram guardados na migração e voltam como estavam.</p>`;
     return html + '</div>';
   }
 
@@ -7249,7 +7225,7 @@
     if(!hub.cfgDraft){
       const c = cfg();
       hub.cfgDraft = { name:campaignMeta ? campaignMeta.name : '', system:campaignMeta ? campaignMeta.system || '' : '', invMode:c.invMode, invLimit:c.invLimit, decimals:c.decimals, lootMin:c.lootMin, lootMax:c.lootMax,
-        weights:Object.assign({}, c.weights), espMode:c.espMode, modules:Object.assign({}, c.modules), cardModules:Object.assign({}, c.cardModules), progressionMode:c.progressionMode, regrasMesa:Object.assign({}, c.regrasMesa),
+        weights:Object.assign({}, c.weights), espMode:c.espMode, modules:Object.assign({}, c.modules), cardModules:Object.assign({}, c.cardModules), regrasMesa:Object.assign({}, c.regrasMesa),
         placeCats:Object.assign({}, c.places.cats), placeReveal:c.places.reveal };
     }
     const d = hub.cfgDraft;
@@ -7263,7 +7239,6 @@
       ${nc.mode === 'duplicar' ? `<div class="mx-picks">${['copyTokens:Tokens', 'copyInv:Inventários', 'copyChars:Fichas', 'copyRecipes:Receitas', 'copyWeather:Clima'].map(x => { const [k, l] = x.split(':'); return mxPick(l, `data-bind="nc.${k}"`, nc[k]); }).join('')}</div>` : ''}
       <button type="button" class="mx-go" data-act="camp-create">Criar campanha</button>`;
     const cfgBody = `<div class="mx-grid">${mxF('Nome', `<input type="text" data-bind="cd.name" value="${esc(d.name)}" placeholder="Nome" maxlength="60">`)}${mxF('Sistema', `<input type="text" data-bind="cd.system" value="${esc(d.system)}" placeholder="Opcional" maxlength="80">`)}</div>
-      ${mxF('Progressão', `<select data-bind="cd.progressionMode" aria-label="Progressão do personagem">${opt('nex_level', 'NEX + Nível', d.progressionMode)}${opt('nex_only', 'Só NEX', d.progressionMode)}</select>`, '', 'div')}
       <div class="mx-gt">Regras da mesa</div>
       ${opaUi.renderRegras(d.regrasMesa, isMaster())}
       <div class="mx-gt">Módulos</div>
@@ -7274,7 +7249,7 @@
         <button type="button" class="mx-ghost" data-act="pl-test">Testar conexão com o OpenStreetMap</button>
         <div id="pl-test-out" class="mx-note pl-test-out" role="status" aria-live="polite"></div>` : ''}
       <div class="mx-gt">Partes da ficha</div>
-      <div class="mx-picks">${[['identity', 'Identidade'], ['skills', 'Perícias'], ['notes', 'Anotações'], ['equip', 'Equipamento']].map(x => mxPick(x[1], `data-bind="cd.cardModules.${x[0]}"`, d.cardModules[x[0]])).join('')}</div>
+      <div class="mx-picks">${[['identity', 'Identidade'], ['notes', 'Anotações'], ['equip', 'Equipamento']].map(x => mxPick(x[1], `data-bind="cd.cardModules.${x[0]}"`, d.cardModules[x[0]])).join('')}</div>
       <div class="mx-gt">Inventário</div>
       ${mxF('Limite', `<select data-bind="cd.invMode" data-rerender>${opt('slots', 'Por itens', d.invMode)}${opt('carga', 'Por peso', d.invMode)}${opt('livre', 'Sem limite', d.invMode)}</select>`, '', 'div')}
       ${d.invMode !== 'livre' ? mxF(d.invMode === 'slots' ? 'Máximo de itens' : 'Capacidade de carga', `<input type="number" min="1" data-bind="cd.invLimit" value="${esc(d.invLimit)}">`) : ''}
@@ -7438,13 +7413,9 @@
   const rsEl = id => document.getElementById(id);
   const rosterUid = () => (currentUser ? currentUser.uid : null);
   const rosterNamesOnMap = () => tokens.map(t => t.label || 'Token').concat(pins.filter(p => p.type === 'npc').map(p => p.title || 'NPC'));
-  // ficha inicial de quem nasce na gaveta. Personagem de jogador entra direto na criação guiada (Ordem automática, nível 1, NEX 0%);
-  // NPC do mestre e Modelo (zumbis, cultistas…) pedem ficha rápida e editável, sem o assistente
+  // ficha inicial de quem nasce na gaveta: vazia para todo mundo (personagem, NPC do mestre, Modelo). O sistema é escolhido na ficha, se a mesa quiser
   function rosterStarterCard(e){
-    if(e.kind === 'pc' && !e.tpl) return TVOP.novoCard(e.name);
-    return { tokenId:'', name:e.name, player:'', notes:'', reminders:[], skills:[], needs:{}, systemId:'ordem',
-      attributes:{ agi:1, for:1, int:1, pre:1, vig:1 }, meta:{ class:'', origin:'' }, nex:5, level:1, skillsV2:{},
-      resources2:{ pv:{ cur:0, max:0 }, pd:{ cur:0, max:0 } }, attacks:[], conditions:[] };
+    return { tokenId:'', name:e.name, player:'', notes:'', reminders:[], needs:{} };
   }
   // quem já está no mapa sem passar pela gaveta aparece como "No mapa" (virtual: só vira entrada quando você guarda)
   function rosterDerived(){
@@ -7728,13 +7699,11 @@
   function renderGrupo(){
     const s = activeSession(), members = (campaignMeta && campaignMeta.members) || {};
     const toks = holderList().filter(h => h.type === 'token');
-    const res = cfg().resources;
     const chars = toks.map(h => {
       const c = characters[h.id] || {}, t = tokens.find(x => x.id === h.id) || {}, eq = equippedItems(h.id);
       return `<div class="inv-item"><div class="inv-item-name">${esc(c.name || h.name)}</div>
         <div class="inv-item-util">${t.ownerName ? 'Jogador: ' + esc(t.ownerName) + ' · ' : ''}Inventário ${esc(capTxt(h.id))}</div>
-        ${c.systemId === 'ordem' ? `<div class="inv-item-util">NEX ${esc(String(c.nex == null ? 5 : c.nex))}% · PV <b>${opRes(c, 'pv').cur}/${opRes(c, 'pv').max}</b> · PD <b>${opRes(c, 'pd').cur}/${opRes(c, 'pd').max}</b>${(c.conditions || []).length ? '<br>Condições: ' + c.conditions.map(x => esc(opCondName(x))).join(', ') : ''}</div>`
-          : (res.length ? `<div class="inv-item-util">${res.map(r => `${esc(r.label)} <b>${resVal(c, r)}${r.max ? '/' + r.max : ''}</b>`).join(' · ')}</div>` : '')}
+        ${c.auto ? `<div class="inv-item-util">NEX ${esc(String(c.nex == null ? 0 : c.nex))}% · PV <b>${opRes(c, 'pv').cur}/${opRes(c, 'pv').max}</b> · PD <b>${opRes(c, 'pd').cur}/${opRes(c, 'pd').max}</b>${(c.conditions || []).length ? '<br>Condições: ' + c.conditions.map(x => esc(opCondName(x))).join(', ') : ''}</div>` : ''}
         ${eq.length ? `<div class="inv-item-util">Equipado: ${eq.map(i => esc(i.name) + (i.cond != null ? ' (' + COND_LEVELS[i.cond] + ')' : '')).join(', ')}</div>` : ''}
         <div class="inv-item-actions"><button type="button" class="inv-mini-btn" data-act="grp-sheet" data-id="${esc(h.id)}">Ficha</button><button type="button" class="inv-mini-btn" data-act="open-inv" data-id="${esc(h.id)}">Inventário</button></div></div>`;
     }).join('');
@@ -7744,18 +7713,10 @@
     <div class="hub-sec"><div class="hub-label">Personagens</div>${chars || '<div class="inv-empty">Nenhum token no mapa.</div>'}
       <p class="hub-hint">Jogadores conectados e recursos compartilhados do grupo dependem de caminhos novos no Firebase e ainda não existem.</p></div>`;
   }
-  function resVal(card, r){ const v = card && card.res && card.res[r.key]; return typeof v === 'number' ? v : (r.max || 0); }
-  function weatherBox(){
-    const w = WEATHER_STATES[weather.state] || WEATHER_STATES.calmo;
-    return `<div class="hub-sec"><div class="hub-label">Clima</div><div class="inv-item-util">${ic(w.icon, 16)} <b>${esc(w.label)}</b> — ${esc(w.desc)}${w.eff.length ? '<ul class="craft-ing wx-eff">' + w.eff.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : ''}${weather.updatedBy ? '<br>Definido por ' + esc(weather.updatedBy) : ''}</div>
-      <button type="button" class="inv-mini-btn" data-act="weather-open">Ver / mudar clima</button>
-      <p class="hub-hint">O clima é um estado compartilhado. Os modificadores aparecem na conta das rolagens de Percepção e de ataques à distância (Pontaria) enquanto este clima estiver ativo; o mestre decide o resto.</p></div>`;
-  }
   function renderMestre(){
     if(!isMaster()) return '<div class="inv-empty">Área restrita ao mestre desta campanha.</div>';
     const c = cfg(), g = hub.give, pins2 = pins.filter(p => p.type !== 'npc' && p.type !== 'lugar');
     if(!g.to || !holderById(g.to)) g.to = (allHolders()[0] || {}).id || '';
-    if(!hub.resDraft) hub.resDraft = c.resources.map(r => Object.assign({}, r));
     if(!hub.slotDraft) hub.slotDraft = Object.assign({}, c.equipSlots);
     const locOpts = cc => opt('', 'Abastecer à mão', cc.locKey || '') + LOC_ORDER.map(k => opt(k, LOC_NAMES[k], cc.locKey || '')).join('');
     let nCont = 0;
@@ -7775,8 +7736,6 @@
       <input type="text" list="item-names" data-bind="gv.name" value="${esc(g.name)}" placeholder="Nome do item" aria-label="Item do catálogo" autocomplete="off">
       <div class="mx-row"><input type="number" min="1" class="qty-in" data-bind="gv.qty" data-num value="${esc(g.qty)}" aria-label="Quantidade"><select data-bind="gv.to" data-nochips aria-label="Destino">${allHolders().map(h => opt(h.id, (h.type === 'container' ? 'Contêiner · ' : h.type === 'npc' ? 'NPC · ' : '') + h.name, g.to)).join('')}</select></div>
       <button type="button" class="mx-go" data-act="give">Entregar</button></div>`;
-    const resBody = hub.resDraft.map((r, i) => `<div class="mx-row"><input type="text" data-bind="rs.${i}.label" value="${esc(r.label)}" placeholder="Nome" aria-label="Nome do recurso" maxlength="20"><input type="number" min="0" class="qty-in" data-bind="rs.${i}.max" data-num value="${esc(r.max || '')}" placeholder="Máx." aria-label="Máximo"><button type="button" class="mx-ico" data-act="res-del" data-i="${i}" aria-label="Remover recurso">${ic('close', 16)}</button></div>`).join('')
-      + `<div class="mx-acts"><button type="button" class="mx-ghost" data-act="res-add">${ic('plus', 16)} Recurso</button><button type="button" class="mx-go" data-act="res-save">Salvar</button></div>`;
     const slotsBody = `<div class="mx-grid">${EQUIP_SLOTS.map(s => mxF(esc(s[1]), `<input type="number" min="0" max="9" data-bind="sl.${s[0]}" data-num value="${esc(hub.slotDraft[s[0]])}">`)).join('')}</div>
       <button type="button" class="mx-go" data-act="slots-save">Salvar espaços</button>`;
     const needsBody = `${mxF('Necessidade', `<select data-bind="hub.bulkNeed">${NEED_LIST.map(n => opt(n[0], n[1], hub.bulkNeed)).join('')}</select>`, '', 'div')}
@@ -7793,24 +7752,7 @@
       ${mxSec('cont', 'Contêineres', pins2.length ? nCont + ' de ' + pins2.length : '', cont || '<div class="mx-sub">Nenhum pin no mapa.</div>', false)}
       ${mxSec('slots', 'Espaços de equipamento', '', slotsBody, false)}
       ${c.modules.needs ? mxSec('needs', 'Necessidades em grupo', '', needsBody, false) : ''}
-      ${c.resources.length ? mxSec('res', 'Recursos extras', c.resources.length, resBody, false) : ''}
       ${mxSec('backup', 'Backup', '', backupBody, false)}</div>`;
-  }
-  function slugKey(s){ return normName(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 20) || 'r' + Date.now().toString(36); }
-  async function saveResources(){
-    const seen = {}, list = [];
-    hub.resDraft.forEach(r => {
-      const label = String(r.label || '').trim(); if(!label) return;
-      let key = r.key || slugKey(label); while(seen[key]) key += '2'; seen[key] = 1;
-      list.push({ key, label, max:Math.max(0, parseInt(r.max, 10) || 0) });
-    });
-    await DB.set(`campaign-meta/${activeCampaignId}/config/resources`, list.length ? list : null);
-    hub.resDraft = null; toast('Recursos salvos.'); renderHub();
-  }
-  async function saveSlots(){
-    const o = {}; EQUIP_SLOTS.forEach(s => { const n = parseInt(hub.slotDraft[s[0]], 10); o[s[0]] = isNaN(n) ? DEFAULT_SLOT_CAP[s[0]] : Math.min(9, Math.max(0, n)); });
-    await DB.set(`campaign-meta/${activeCampaignId}/config/equipSlots`, o);
-    hub.slotDraft = null; toast('Espaços salvos.'); renderHub();
   }
   async function giveItem(){
     const g = hub.give, item = itemByName(g.name);
@@ -7888,14 +7830,6 @@
     if(!firebaseReady) activateCampaign(activeCampaignId);
     renderHub();
   }
-  function renderFichaExtras(h, card, dis){
-    const res = cfg().resources;
-    let html = '';
-    if(res.length) html += `<div class="hub-label">Recursos</div>` + res.map(r => `<div class="need-row"><span>${esc(r.label)}</span>
-      <button type="button" class="die-btn" data-act="res" data-k="${esc(r.key)}" data-d="-1" ${dis} aria-label="Reduzir ${esc(r.label)}">−</button><b class="need-v">${resVal(card, r)}${r.max ? ' / ' + r.max : ''}</b>
-      <button type="button" class="die-btn" data-act="res" data-k="${esc(r.key)}" data-d="1" ${dis} aria-label="Aumentar ${esc(r.label)}">+</button></div>`).join('');
-    return html;
-  }
 
   // ================= FICHA DE ORDEM PARANORMAL =================
   // As tabelas abaixo (perícias, treinamento, condições com modificador, margens) vêm do plano da mesa
@@ -7912,7 +7846,6 @@
     ['sobrevivencia','Sobrevivência','int'], ['tatica','Tática','int'], ['tecnologia','Tecnologia','int'], ['vontade','Vontade','pre']
   ];
   const OP_TRAIN = { none:['Destreinado', 0], trained:['Treinado', 5], veteran:['Veterano', 10], expert:['Expert', 15] };
-  const OP_NEX = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 99];   // 99% = estágio 20
   const OP_RES = { pv:['PV', 'Pontos de Vida', '#c9433f'], pd:['PD', 'Pontos de Determinação', '#3f8fd1'] };
   // Condições. mods = modificadores automáticos em testes: g = grupo (dentro do mesmo grupo vale só a pior penalidade,
   // porque condições com o mesmo efeito não se acumulam), v = valor, when(ctx) = quando se aplica
@@ -7961,25 +7894,37 @@
   // com atributo 0 rola 2d20 e fica o MENOR. O atributo não soma no resultado: somam só treinamento, bônus avulso,
   // condições e clima. Sem atributo (perícia livre sem atributo): 1d20.
   const OP_MAXD20 = 20;
-  function opPool(card, attr){
-    if(!attr) return { n:1, keep:null, attr:'', val:null, label:'1d20', low:false };
-    const v = Math.trunc(opAttrOf(card, attr)) || 0;
-    if(v >= 1){ const n = Math.min(OP_MAXD20, v); return { n, keep:n > 1 ? 'kh' : null, attr, val:v, label:n + 'd20', low:false }; }
-    return { n:2, keep:'kl', attr, val:v, label:'2d20↓', low:true };      // ↓ = fica o menor
+  // adj = dados ganhos ou perdidos (Ferimentos Debilitantes, proteção sem proficiência, arma sem proficiência). Abaixo de 1 dado a regra vira "rola 2 + o que faltou e fica o menor".
+  function opPool(card, attr, adj){
+    if(!attr) return { n:1, keep:null, attr:'', val:null, adj:0, label:'1d20', low:false };
+    const val = Math.trunc(opAttrOf(card, attr)) || 0, d = Math.trunc(Number(adj)) || 0, v = val + d;
+    if(v >= 1){ const n = Math.min(OP_MAXD20, v); return { n, keep:n > 1 ? 'kh' : null, attr, val, adj:d, label:n + 'd20', low:false }; }
+    const n = Math.min(OP_MAXD20, 2 - v);
+    return { n, keep:'kl', attr, val, adj:d, label:n + 'd20↓', low:true };      // ↓ = fica o menor
   }
-  const opPoolHelp = p => p.n === 1 && !p.attr ? '1d20' : (p.low ? '2d20, fica o menor (atributo 0)' : (p.n === 1 ? '1d20' : p.n + 'd20, fica o maior'));
+  const opPoolHelp = p => p.n === 1 && !p.attr ? '1d20' : (p.low ? p.n + 'd20, fica o menor' + (p.adj ? ' (' + (p.adj < 0 ? '−' : '+') + Math.abs(p.adj) + 'd20 de penalidades e bônus)' : ' (atributo 0)') : (p.n === 1 ? '1d20' : p.n + 'd20, fica o maior') + (p.adj ? ' (' + (p.adj < 0 ? '−' : '+') + Math.abs(p.adj) + 'd20 de penalidades e bônus)' : ''));
   function opD20(pool){ const t = { sign:1, n:pool.n, sides:20 }; if(pool.keep) t[pool.keep] = 1; return rollTerm(t, makeSource(null)); }
-  // partes do teste de uma perícia ou ataque: (dados pelo atributo) + treinamento + bônus avulso + condições + clima
-  function opParts(card, skillKey, attrKey, kind){
+  // bônus que poderes e habilidades da ficha automática dão a uma perícia (o motor grava em card.efeitos)
+  const opFxPericia = (card, key) => opNum(card.efeitos && card.efeitos.pericias && card.efeitos.pericias[key]);
+  // partes do teste de uma perícia ou ataque: (dados pelo atributo) + treinamento + bônus avulso + poderes + condições + clima
+  // extra = { bonus:[{label,value}], dice:n } vem do ataque (arma da ficha): bônus de ataque e dados a mais ou a menos
+  function opParts(card, skillKey, attrKey, kind, extra){
     const sd = skillKey ? opSkillDef(card, skillKey) : null;
     const attr = attrKey || (sd ? sd.attr : '');
     const tr = OP_TRAIN[(sd && sd.s.training)] || OP_TRAIN.none;
     const parts = [];
     parts.push({ label:tr[0], value:tr[1] });
     if(sd && opNum(sd.s.bonus)) parts.push({ label:'Outros', value:opNum(sd.s.bonus) });
+    const fx = skillKey ? opFxPericia(card, skillKey) : 0;
+    if(fx) parts.push({ label:'Poderes', value:fx });
+    ((extra && extra.bonus) || []).forEach(b => { if(opNum(b.value)) parts.push({ label:b.label, value:opNum(b.value) }); });
     const conds = opCondMods(card, { kind:kind || 'skill', attr, skill:skillKey || '' }).map(m => ({ label:m.label, value:m.value, cond:true }))
       .concat(weatherMods(kind || 'skill', skillKey || ''));      // clima ativo: Percepção / ataques à distância
-    return { parts, conds, attr, train:tr, pool:opPool(card, attr) };
+    if(skillKey && TVOPItens.periciaDeCarga(skillKey)){      // penalidade de carga total: sobrecarga + proteção pesada (Livro de Regras, p. 40 e 53)
+      const pc = TVOPItens.defesaDaFicha(card).penPericias; if(pc) conds.push({ label:'Carga', value:pc, cond:true });
+    }
+    const adj = TVOPItens.dadosDoTeste(card, attr) + opNum(extra && extra.dice);
+    return { parts, conds, attr, train:tr, pool:opPool(card, attr, adj) };
   }
   const opSum = p => p.parts.concat(p.conds).reduce((a, x) => a + x.value, 0);
   function opRes(card, k){ const r = (card.resources2 && card.resources2[k]) || {}; return { cur:opNum(r.cur), max:opNum(r.max) }; }
@@ -7989,7 +7934,7 @@
     const sh = r.sheet || {}, t0 = r.terms && r.terms[0];
     let base;
     if((sh.kind === 'skill' || sh.kind === 'attack' || sh.kind === 'attr') && t0 && t0.dice && t0.dice.length){
-      const n = t0.dice.length, at = sh.attr ? ' (' + opAttrLabel(sh.attr) + (sh.val != null ? ' ' + sh.val : '') + ')' : '';
+      const n = t0.dice.length, at = sh.attr ? ' (' + opAttrLabel(sh.attr) + (sh.val != null ? ' ' + sh.val : '') + (sh.adj ? ' ' + (sh.adj < 0 ? '−' : '+') + Math.abs(sh.adj) + 'd20' : '') + ')' : '';
       base = n === 1 ? 'd20' + at + ': ' + t0.value
         : n + 'd20 ' + (sh.keep === 'kl' ? 'menor' : 'maior') + at + ' [' + t0.dice.map(fmtDie).join(', ') + '] → ' + t0.value;
     } else base = fmtTerms(r.terms || []);
@@ -8035,17 +7980,17 @@
     const id = tokenId || hub.charToken; if(!opCanEdit(id, 'Só o dono do personagem (ou o mestre) rola por ele.')) return;
     const card = ensureCard(id), sd = opSkillDef(card, key), ov = opAttrOk(attrOv), p = opParts(card, key, ov, 'skill');
     const t = opD20(p.pool);
-    await opRecord(id, sd.name + (ov && ov !== sd.attr ? ' (' + opAttrLabel(ov) + ')' : ''), [t], p.parts.concat(p.conds), { kind:'skill', key, attr:p.pool.attr, val:p.pool.val, pool:p.pool.n, keep:p.pool.keep });
+    await opRecord(id, sd.name + (ov && ov !== sd.attr ? ' (' + opAttrLabel(ov) + ')' : ''), [t], p.parts.concat(p.conds), { kind:'skill', key, attr:p.pool.attr, val:p.pool.val, adj:p.pool.adj, pool:p.pool.n, keep:p.pool.keep });
   }
   async function opRollAttack(atkId, tokenId, attrOv, extra){
     const id = tokenId || hub.charToken; if(!opCanEdit(id, 'Só o dono do personagem (ou o mestre) rola por ele.')) return;
     const card = ensureCard(id), atk = opAtk(card, id, atkId); if(!atk) return;
-    const ov = opAttrOk(attrOv), p = opParts(card, atk.skill || '', ov || atk.attribute || '', 'attack');
+    const ov = opAttrOk(attrOv), p = opParts(card, atk.skill || '', ov || atk.attribute || '', 'attack', opAtkExtra(atk));
     const t = opD20(p.pool);
     const nat = t.value, margin = Math.min(20, Math.max(2, parseInt(atk.critMargin, 10) || 20));
     const crit = nat >= margin;      // crítico: o d20 que ficou (o maior, ou o menor com atributo 0) caiu dentro da margem
     hub.opCrit = hub.opCrit || {}; hub.opCrit[atkId] = crit;
-    await opRecord(id, (atk.name || 'Ataque') + ' · ataque', [t], p.parts.concat(p.conds), Object.assign({ kind:'attack', atk:atkId, crit, nat, attr:p.pool.attr, val:p.pool.val, pool:p.pool.n, keep:p.pool.keep }, extra || {}));
+    await opRecord(id, (atk.name || 'Ataque') + (atk.rajada ? ' (rajada)' : '') + ' · ataque', [t], p.parts.concat(p.conds), Object.assign({ kind:'attack', atk:atkId, crit, nat, attr:p.pool.attr, val:p.pool.val, adj:p.pool.adj, pool:p.pool.n, keep:p.pool.keep }, extra || {}));
   }
   async function opRollDamage(atkId, tokenId){
     const id = tokenId || hub.charToken; if(!opCanEdit(id, 'Só o dono do personagem (ou o mestre) rola por ele.')) return;
@@ -8058,13 +8003,26 @@
     const results = terms.map(t => rollTerm(t, makeSource(null)));
     const bonuses = [];
     if(pe.bonus) bonuses.push({ label:'Fixo', value:pe.bonus });
+    if(atk.bonusDano) atk.bonusDano.forEach(b => bonuses.push({ label:b.label, value:b.value }));       // arma da ficha: atributo, Cruel, poderes
     if(atk.addAttrToDamage && atk.attribute) bonuses.push({ label:opAttrLabel(atk.attribute), value:opAttrOf(card, atk.attribute) });
     if(atk.addTrainingToDamage && atk.skill){ const tr = OP_TRAIN[opSkillDef(card, atk.skill).s.training] || OP_TRAIN.none; bonuses.push({ label:tr[0], value:tr[1] }); }
     if(hub.opCrit) hub.opCrit[atkId] = false;
     await opRecord(id, (atk.name || 'Ataque') + ' · dano' + (crit ? ' (crítico ×' + mult + ')' : ''), results, bonuses, { kind:'damage', atk:atkId, crit });
   }
   // ---- armas empunhadas: o ataque é "virtual" (id "w:{uid}"), nada é copiado para card.attacks ----
+  // ataque de uma arma empunhada na ficha (id "o:{uid}", "o:{uid}:t" no arremesso, "o:desarmado"): já vem calculado pelo op-itens.js
+  const opRajadaOn = id => !!(hub.opRajada && hub.opRajada[id]);
+  const opSheetAttacks = card => TVOPItens.ataquesDaFicha(card, { rajada:hub.opRajada || {} });
+  function opAtkExtra(atk){
+    if(!atk || !atk.sheet) return null;
+    return { bonus:atk.bonusAtaque ? [{ label:'Arma', value:atk.bonusAtaque }] : [], dice:atk.dadosAtaque };
+  }
   function opAtk(card, tokenId, atkId){
+    if(String(atkId).indexOf('o:') === 0){
+      const a = opSheetAttacks(card).find(x => x.id === atkId); if(!a) return undefined;
+      return { id:a.id, sheet:true, name:a.nome, skill:a.pericia, attribute:a.atributo, damage:a.dano, critMargin:a.margem, critMult:a.mult,
+        bonusDano:a.bonusDano, bonusAtaque:a.bonusAtaque, dadosAtaque:a.dadosAtaque, rajada:!!a.rajada, notas:a.notas, naoLetal:a.naoLetal };
+    }
     if(String(atkId).indexOf('w:') === 0){
       const uid = String(atkId).slice(2), w = weaponsOf(tokenId).find(x => x.uid === uid);
       return w ? TVArmas.ataque(w, ITEMS_BY_ID[w.itemId]) : undefined;
@@ -8127,48 +8085,6 @@
       ${open ? `<div class="op-atk-form">${gun ? `<button type="button" class="inv-mini-btn" data-act="op-w-unload" data-id="${uid}" ${dis}>Descarregar</button>
         <div class="bonus-row"><label class="op-fld">Capacidade do carregador<input type="number" min="1" max="99" data-w-cap="${uid}" value="${magCap(w)}" ${dis}></label><button type="button" class="inv-mini-btn" data-act="op-w-cap" data-id="${uid}" ${dis}>Salvar</button></div>`
         : '<p class="hub-hint">Esta arma não usa munição.</p>'}</div>` : ''}</div>`;
-  }
-  // ---- formato antigo → Ordem Paranormal (aditivo e reversível) ----
-  function opSkipped(id){
-    if(hub.opSkip && hub.opSkip[id]) return true;
-    try{ return !!JSON.parse(localStorage.getItem('tv-op-skip:' + activeCampaignId) || '{}')[id]; }catch(e){ return false; }
-  }
-  function opSkip(id){
-    hub.opSkip = hub.opSkip || {}; hub.opSkip[id] = 1;     // só neste aparelho; nada é gravado na ficha
-    try{ const k = 'tv-op-skip:' + activeCampaignId, o = JSON.parse(localStorage.getItem(k) || '{}'); o[id] = 1; localStorage.setItem(k, JSON.stringify(o)); }catch(e){}
-    renderHub();
-  }
-  function opMigrate(){
-    const id = hub.charToken; if(!opCanEdit(id, 'Só o dono do personagem (ou o mestre) migra a ficha.')) return;
-    const card = ensureCard(id);
-    card.skillsLegacy = JSON.parse(JSON.stringify(card.skills || []));       // cópias: dá para voltar
-    card.resLegacy = JSON.parse(JSON.stringify(card.res || {}));
-    card.systemId = 'ordem';
-    if(!card.attributes) card.attributes = { agi:1, for:1, int:1, pre:1, vig:1 };
-    if(!card.meta) card.meta = { class:'', origin:'' };
-    if(card.nex == null) card.nex = 5;
-    if(card.level == null) card.level = 1;
-    if(!card.skillsV2) card.skillsV2 = {};
-    (card.skills || []).forEach(s => {
-      const nm = opSlug(s.name); if(!nm) return;
-      const def = OP_SKILLS.find(x => opSlug(x[1]) === nm);
-      const key = def ? def[0] : 'x_' + nm;
-      if(!card.skillsV2[key]) card.skillsV2[key] = def ? { training:'none', bonus:opNum(s.bonus) } : { training:'none', bonus:opNum(s.bonus), name:s.name, attr:'' };
-    });
-    if(!card.resources2){
-      const old = cfg().resources.find(x => x.key === 'pv' || String(x.label).trim().toLowerCase() === 'pv');
-      card.resources2 = { pv:old ? { cur:resVal(card, old), max:old.max || 0 } : { cur:0, max:0 }, pd:{ cur:0, max:0 } };
-    }
-    if(!card.attacks) card.attacks = [];
-    if(!card.conditions) card.conditions = [];
-    scheduleSaveCard(); renderHub();
-    toast('Ficha migrada. Confira os atributos e os bônus das perícias. Os dados antigos ficaram guardados.');
-  }
-  function opRevert(){
-    const id = hub.charToken; if(!opCanEdit(id)) return;
-    if(!window.confirm('Voltar esta ficha para o formato antigo? Os dados novos (atributos, ataques, condições) ficam guardados e voltam se você migrar de novo.')) return;
-    delete ensureCard(id).systemId;
-    scheduleSaveCard(); renderHub();
   }
   function opAddSkill(raw, attr, all){
     const id = hub.charToken; if(!opCanEdit(id)) return;
@@ -8249,27 +8165,30 @@
   const OP_FORMS = [['n', 'Normal'], ['d', 'Discente'], ['v', 'Verdadeiro']];
   // centro de cada círculo do pentágono original (704 × 681), em %
   const OP_PENT = { agi:[49.72, 18.72], int:[81.82, 42.22], vig:[70.24, 81.06], pre:[28.27, 81.13], for:[18.25, 42.15] };
-  const OP_TABS = [['agente', 'Agente', 'user'], ['pericias', 'Perícias', 'list'], ['combate', 'Combate', 'swords'], ['poderes', 'Poderes', 'bolt']];
+  const OP_TABS = [['agente', 'Agente', 'user'], ['pericias', 'Perícias', 'list'], ['combate', 'Combate', 'swords'], ['poderes', 'Poderes', 'bolt'], ['itens', 'Itens', 'bag']];
   const opElemOk = k => OP_ELEM[k] ? k : '';
   const opSym = (k, s) => OP_ELEM[k] ? `<i class="ox-sym ox-e-${k}" style="--s:${s || 26}px" aria-hidden="true"></i>` : '';
   // bônus de uma perícia sem os dados: treinamento + "outros" (as condições não entram em Esquiva e Bloqueio)
   function opSkillBonus(card, key){
     const s = (card.skillsV2 && card.skillsV2[key]) || {};
-    return (OP_TRAIN[s.training] || OP_TRAIN.none)[1] + opNum(s.bonus);
+    return (OP_TRAIN[s.training] || OP_TRAIN.none)[1] + opNum(s.bonus) + opFxPericia(card, key);
   }
   // Defesa = 10 + AGI + equipamento + outros (Vulnerável −2).  Esquiva = Defesa + bônus de Reflexos.  Bloqueio = bônus de Fortitude.
   function opDefense(card){
     const d = card.defense || {}, agi = opAttrOf(card, 'agi'), vul = (card.conditions || []).some(c => c.key === 'vulneravel') ? -2 : 0;
     const refl = opSkillBonus(card, 'reflexos'), fort = opSkillBonus(card, 'fortitude');
-    const def = 10 + agi + opNum(d.equip) + opNum(d.other) + vul;
-    return { def, dodge:def + refl + opNum(d.dodge), block:fort + opNum(d.block), agi, refl, fort, vul, equip:opNum(d.equip), other:opNum(d.other), xd:opNum(d.dodge), xb:opNum(d.block) };
+    const pow = opNum(card.efeitos && card.efeitos.defesa);       // poderes da ficha automática (ex.: Reflexos Defensivos)
+    const it = TVOPItens.defesaDaFicha(card);                       // proteção e escudo vestidos na aba Itens, menos a sobrecarga (−5)
+    const gear = it.def + it.penSobrecarga;
+    const def = 10 + agi + opNum(d.equip) + opNum(d.other) + pow + vul + gear;
+    return { def, dodge:def + refl + opNum(d.dodge), block:fort + opNum(d.block), agi, refl, fort, vul, pow, gear, rd:it.rd, itens:it, equip:opNum(d.equip), other:opNum(d.other), xd:opNum(d.dodge), xb:opNum(d.block) };
   }
   // teste de atributo puro (toque no círculo do pentágono)
   async function opRollAttr(a, tokenId){
     const id = tokenId || hub.charToken; if(!opCanEdit(id, 'Só o dono do personagem (ou o mestre) rola por ele.')) return;
     const at = opAttrOk(a); if(!at) return;
     const card = ensureCard(id), p = opParts(card, null, at, 'attr'), t = opD20(p.pool), nm = (OP_ATTRS.find(x => x[0] === at) || [])[2] || at;
-    await opRecord(id, nm + ' · teste', [t], p.parts.concat(p.conds), { kind:'attr', attr:at, val:p.pool.val, pool:p.pool.n, keep:p.pool.keep });
+    await opRecord(id, nm + ' · teste', [t], p.parts.concat(p.conds), { kind:'attr', attr:at, val:p.pool.val, adj:p.pool.adj, pool:p.pool.n, keep:p.pool.keep });
   }
   async function opRollExpr(id, title, expr, extra){
     const pe = parseExpr(expr);
@@ -8296,29 +8215,74 @@
     scheduleSaveCard(id); renderHub(); hudMiniChanged();
     return true;
   }
-  // "Criar personagem" numa ficha no formato antigo: guarda cópia dos dados antigos (como a migração) e começa a criação guiada
+  // Escolher "Ordem Paranormal" no menu de sistema: a ficha vazia vira um personagem novo, já na criação guiada
   function opaIniciar(){
-    const id = hub.charToken; if(!opCanEdit(id, 'Só o dono do personagem (ou o mestre) cria a ficha.')) return;
+    const id = hub.charToken; if(!opCanEdit(id, 'Só o dono do personagem (ou o mestre) escolhe o sistema da ficha.')) return;
     const card = ensureCard(id); if(card.auto) return;
-    if(!window.confirm('Criar o personagem do zero nesta ficha? Atributos, NEX, nível, perícias e recursos de agora saem da ficha (uma cópia fica guardada). Para manter o que já está aqui, use Migrar.')) return;
     const novo = TVOP.novoCard(card.name || '');
-    card.skillsLegacy = JSON.parse(JSON.stringify(card.skills || []));
-    card.resLegacy = JSON.parse(JSON.stringify(card.res || {}));
-    const antes = {};
-    ['systemId', 'attributes', 'meta', 'nex', 'level', 'skillsV2', 'resources2'].forEach(k => { if(card[k] !== undefined) antes[k] = JSON.parse(JSON.stringify(card[k])); });
-    card.opAntes = antes;                                                      // cópia do que a criação vai trocar
     ['systemId', 'attributes', 'meta', 'nex', 'level', 'skillsV2', 'resources2', 'auto'].forEach(k => { card[k] = novo[k]; });
-    if(!card.attacks) card.attacks = [];
-    if(!card.conditions) card.conditions = [];
+    card.attacks = []; card.conditions = [];
+    ['skills', 'res', 'skillsLegacy', 'resLegacy', 'opAntes', 'rituals', 'abilities'].forEach(k => { delete card[k]; });   // nada de dado de ficha antiga
     scheduleSaveCard(id); renderHub(); hudMiniChanged();
-    toast('Criação iniciada. Siga os passos para montar o personagem. Os dados antigos ficaram guardados.');
   }
   // Resolve uma pendência: o campo vem de [data-opa-val] dentro da linha (vários checkboxes marcados valem como lista)
   function opaResolver(marcoId, el){
     const linha = el.closest('[data-opa-row]'); if(!linha) return;
     const campos = Array.from(linha.querySelectorAll('[data-opa-val]'));
-    const valor = campos.length && campos[0].type === 'checkbox' ? campos.filter(c => c.checked).map(c => c.value) : (campos[0] ? campos[0].value : '');
+    const t0 = campos[0] && campos[0].type;
+    const valor = t0 === 'checkbox' ? campos.filter(c => c.checked).map(c => c.value)
+      : t0 === 'radio' ? (campos.find(c => c.checked) || { value:'' }).value
+      : (campos[0] ? campos[0].value : '');
     opAuto(a => TVOP.resolver(a, marcoId, valor));
+  }
+  // Busca nas listas de poderes e trilhas (só esconde as linhas; nada é salvo)
+  function opaFiltrar(inp){
+    const box = inp.closest('.opa-cat'); if(!box) return;
+    const q = String(inp.value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    box.querySelectorAll('.opa-opc').forEach(l => { l.hidden = !!q && !(l.dataset.opaTxt || '').includes(q); });
+  }
+  // Usar um poder da ficha automática: desconta o custo em PD (se houver o bastante)
+  function opaUsar(marcoId){
+    const id = hub.charToken; if(!opCanEdit(id, 'Só o dono do personagem (ou o mestre) usa os poderes dele.')) return;
+    const card = ensureCard(id); if(!card.auto) return;
+    const it = TVOP.itensDe(card.auto).find(i => i.marco === marcoId); if(!it) return;
+    const cost = Math.max(0, Math.trunc(opNum(it.item.custoPD)));
+    if(cost > 0){
+      const pd = opRes(card, 'pd');
+      if(pd.cur < cost){ toast('PD insuficiente para ' + it.item.nome + ': faltam ' + (cost - pd.cur) + '.', true); return; }
+      opAdjustRes('pd', -cost, id);
+    }
+    toast(it.item.nome + (cost ? ': −' + cost + ' PD' : ': usado') + '.');
+  }
+  // Conjurar um ritual do catálogo: confere se a forma está liberada, avisa do limite de PD por turno e desconta o custo
+  function opaConjurar(ritualId, forma){
+    const id = hub.charToken; if(!opCanEdit(id, 'Só o dono do personagem (ou o mestre) conjura os rituais dele.')) return;
+    const card = ensureCard(id); if(!card.auto) return;
+    let c, r;
+    try{ c = TVOP.custoRitual(card.auto, ritualId, forma); r = TVOPRituais.porId(ritualId); }
+    catch(e){ toast(e.message, true); return; }
+    if(!c.liberada){ toast('Essa forma de ' + r.nome + ' ainda não está liberada para o personagem.', true); return; }
+    const limite = TVOP.limitePD(TVOP.normalizar(card.auto).nivel);
+    if(c.custo > limite && !window.confirm(r.nome + ' custa ' + c.custo + ' PD e o limite de PD por turno do personagem é ' + limite + '. Conjurar mesmo assim?')) return;
+    const pd = opRes(card, 'pd');
+    if(pd.cur < c.custo){ toast('PD insuficiente para ' + r.nome + ': faltam ' + (c.custo - pd.cur) + '.', true); return; }
+    opAdjustRes('pd', -c.custo, id);
+    toast(r.nome + (forma === 'd' ? ' (discente)' : forma === 'v' ? ' (verdadeiro)' : '') + ': −' + c.custo + ' PD.');
+  }
+  // O mestre registra a exposição ao Outro Lado (o NEX sobe e o histórico guarda o motivo)
+  function opaExposicao(grau, el){
+    if(!isMaster()){ toast('Só o mestre registra exposição ao Outro Lado.', true); return; }
+    const caixa = el.closest('.opa-nex'), campo = caixa && caixa.querySelector('[data-opa-nota]');
+    if(TVOP.EXPOSICOES[grau] >= 5 && !window.confirm('Exposição total soma +5% de NEX de uma vez. Confirmar?')) return;
+    let nex = 0;
+    if(opAuto(a => { const r = TVOP.registrarExposicao(a, grau, campo ? campo.value : ''); nex = r.nex; return r; })) toast('Exposição ' + grau + ': NEX em ' + nex + '%.');
+  }
+  // Ritual concedido por habilidade de trilha ou pelo mestre: soma o círculo ao NEX e não dá para desfazer
+  function opaExtraRitual(el){
+    const caixa = el.closest('.opa-extra'), sel = caixa && caixa.querySelector('[data-opa-extra]');
+    const r = sel && TVOPRituais.porId(sel.value); if(!r) return;
+    if(!window.confirm('Adicionar ' + r.nome + ' (' + r.circulo + 'º círculo)? O NEX sobe ' + r.circulo + '% e não dá para desfazer.')) return;
+    if(opAuto(a => TVOP.aprenderRitualExtra(a, r.id))) toast(r.nome + ' adicionado.');
   }
   // Liga ou desliga uma regra opcional no rascunho de Ajustes (o saveConfig grava)
   function opaRegra(id){
@@ -8328,6 +8292,89 @@
     d.regrasMesa = d.regrasMesa || {};
     d.regrasMesa[id] = !TVOPRegras.ativas(d.regrasMesa)[id];
     renderHub();
+  }
+  // ---- itens da ficha automática (aba Itens): o op-itens.js faz as regras, aqui só se confere a permissão, aplica, recalcula e salva ----
+  function renderOpItens(card, dis){
+    const st = { open:hub.opiOpen, pick:hub.opiPick, tipo:hub.opiTipo, q:hub.opiQ, ln:hub.opiLn, lc:hub.opiLc, le:hub.opiLe };
+    return opiUi.renderItens(card, st, dis, { ferimentos:!!cfg().regrasMesa['ferimentos-debilitantes'], poderes:card.auto ? TVOP.idsDePoderes(card.auto) : [], mestre:isMaster() });
+  }
+  function opiAlter(fn, tokenId){
+    const id = tokenId || hub.charToken; if(!opCanEdit(id)) return false;
+    const card = ensureCard(id); if(!card.auto) return false;
+    const opi = TVOPItens.normalizar(card.opi);
+    if(fn(opi, card) === false) return false;
+    card.opi = TVOPItens.normalizar(opi);
+    TVOP.aplicarNaFicha(card);        // Ferimentos de Vigor mexem no PV máximo
+    scheduleSaveCard(id); renderHub(); hudMiniChanged();
+    return true;
+  }
+  const opiAcha = (opi, uid) => opi.itens.find(i => i.uid === uid);
+  async function opiFerimento(){
+    const id = hub.charToken; if(!opCanEdit(id)) return;
+    const t = rollTerm({ sign:1, n:1, sides:6 }, makeSource(null)), attr = TVOPItens.atributoDoFerimento(t.value);
+    await opRecord(id, 'Ferimento debilitante', [t], [], { kind:'ferimento' });
+    if(!attr){ toast('Saiu 6: só um ferimento superficial, sem efeito.'); return; }
+    opiAlter(opi => { opi.ferim.push({ attr }); });
+    toast('Ferimento debilitante em ' + opAttrLabel(attr) + ': −1d20 nos testes' + (attr === 'vig' ? ' e −1 PV máximo por nível.' : '.'));
+  }
+  function opiAction(act, el){
+    const D = el.dataset;
+    switch(act){
+      case 'opi-pick': hub.opiPick = !hub.opiPick; renderHub(); break;
+      case 'opi-tipo': hub.opiTipo = D.t; renderHub(); break;
+      case 'opi-more': hub.opiOpen = hub.opiOpen === D.id ? null : D.id; renderHub(); break;
+      case 'opi-pp': if(!isMaster()){ toast('Só o mestre dá ou tira prestígio.', true); break; } opiAlter(opi => { opi.pp = Math.max(0, opi.pp + Math.trunc(Number(D.d)) || 0); }); break;
+      case 'opi-add': {
+        let nome = '';
+        const ok = opiAlter(opi => {
+          const x = TVOPItens.novoItem(D.ref, { origem:'ordem', elemento:D.el || '' }); if(!x) return false;
+          opi.itens.push(x); nome = TVOPItens.nomeDe(x);
+        });
+        if(ok) toast(nome + ' entrou nos itens.');
+        break;
+      }
+      case 'opi-livre': {
+        const x = TVOPItens.novoLivre({ nome:hub.opiLn, cat:opNum(hub.opiLc), esp:hub.opiLe == null ? 1 : opNum(hub.opiLe) });
+        if(!x){ toast('Dê um nome ao item livre.', true); break; }
+        const ok = opiAlter(opi => { opi.itens.push(x); });
+        if(ok){ hub.opiLn = ''; hub.opiLc = 0; hub.opiLe = 1; renderHub(); }
+        break;
+      }
+      case 'opi-del': {
+        const antes = opiAcha(TVOPItens.normalizar(ensureCard(hub.charToken).opi), D.id); if(!antes) break;
+        if(!window.confirm('Tirar "' + TVOPItens.nomeDe(antes) + '" da ficha?')) break;
+        opiAlter(opi => { opi.itens = opi.itens.filter(i => i.uid !== D.id); });
+        break;
+      }
+      case 'opi-qtd': opiAlter(opi => { const i = opiAcha(opi, D.id); if(!i) return false; i.qtd = Math.max(1, Math.min(99, i.qtd + Math.trunc(Number(D.d)))); }); break;
+      case 'opi-origem': opiAlter(opi => { const i = opiAcha(opi, D.id); if(!i) return false; i.origem = i.origem === 'avulso' ? 'ordem' : 'avulso'; }); break;
+      case 'opi-equip': {
+        let aviso = '';
+        opiAlter(opi => {
+          const i = opiAcha(opi, D.id), r = i && TVOPItens.refDe(i); if(!i || !r) return false;
+          const v = D.v === 'maos' || D.v === 'vestido' ? D.v : '';
+          i.equip = v;
+          // só uma proteção no corpo e um escudo por vez; mãos além de duas só avisam (a ficha nunca trava)
+          if(v === 'vestido') opi.itens.forEach(o => { if(o !== i && o.equip === 'vestido') o.equip = ''; });
+          if(v === 'maos' && r.tipo === 'protecao') opi.itens.forEach(o => { const q = TVOPItens.refDe(o); if(o !== i && o.equip === 'maos' && q && q.tipo === 'protecao') o.equip = ''; });
+          if(v === 'maos' && TVOPItens.maosUsadas(opi.itens) > 2) aviso = 'Mãos ocupadas: ' + TVOPItens.maosUsadas(opi.itens) + ' de 2. A ficha só avisa, mas não dá para empunhar tudo ao mesmo tempo.';
+        });
+        if(aviso) toast(aviso, true);
+        break;
+      }
+      case 'opi-mod': opiAlter(opi => {
+        const i = opiAcha(opi, D.id), r = i && TVOPItens.refDe(i); if(!i || !r) return false;
+        const lista = (i.mods || []).includes(D.m) ? i.mods.filter(m => m !== D.m) : (i.mods || []).concat(D.m);
+        i.mods = TVOPItens.limparMods(r, lista);
+        if(lista.includes(D.m) && !i.mods.includes(D.m)) toast('Essa modificação não combina com as que o item já tem.', true);
+      }); break;
+      case 'opi-maos': opiAlter(opi => { const i = opiAcha(opi, D.id); if(!i) return false; if(el.checked) i.maos = 2; else delete i.maos; }); break;
+      case 'opi-fav': opiAlter(opi => { opi.fav = opi.fav === D.id ? '' : D.id; }); break;
+      case 'opi-municao': opiAlter(opi => { const i = opiAcha(opi, D.id); if(!i) return false; if(D.m) i.municao = D.m; else delete i.municao; }); break;
+      case 'opi-fer-roll': opiFerimento(); break;
+      case 'opi-fer-add': if(!isMaster()){ toast('Só o mestre escolhe o atributo do ferimento.', true); break; } opiAlter(opi => { opi.ferim.push({ attr:D.a }); }); break;
+      case 'opi-fer-del': opiAlter(opi => { opi.ferim.splice(Math.trunc(Number(D.i)), 1); }); break;
+    }
   }
   function opaAction(act, el){
     const D = el.dataset;
@@ -8351,32 +8398,19 @@
         break;
       }
       case 'opa-resolver': opaResolver(D.id, el); break;
+      case 'opa-usar': opaUsar(D.id); break;
+      case 'opa-conjurar': opaConjurar(D.id, D.f); break;
+      case 'opa-exposicao': opaExposicao(D.g, el); break;
+      case 'opa-extra-ritual': opaExtraRitual(el); break;
       case 'opa-regra': opaRegra(D.id); break;
     }
   }
+  // só o NEX é digitado (e só pelo mestre); o nível sobe pelo botão do mestre
   function opSetField(f, raw){
     const id = hub.charToken; if(!opCanEdit(id)){ renderHub(); return; }
-    const card = ensureCard(id), n = Math.round(opNum(raw));
-    if(card.auto){
-      // ficha automática: o nível só sobe pelo botão do mestre; o NEX é só do mestre, de 0 a 99, sem arredondar para múltiplos de 5
-      if(f !== 'nex' || !isMaster()){ if(f === 'nex') toast('Só o mestre muda o NEX.', true); renderHub(); return; }
-      card.auto.nex = Math.max(0, Math.min(99, n || 0));
-      TVOP.aplicarNaFicha(card);
-    }
-    else if(f === 'nex'){ let best = OP_NEX[0]; OP_NEX.forEach(x => { if(Math.abs(x - n) < Math.abs(best - n)) best = x; }); card.nex = best; }
-    else if(f === 'level') card.level = Math.max(1, Math.min(20, n || 1));
-    else return;
-    scheduleSaveCard(); renderHub(); hudMiniChanged();
-  }
-  // toca na bolinha n: define o nível n; tocar de novo na última acesa tira um nível
-  function opSetTrain(key, lvl){
-    const id = hub.charToken; if(!opCanEdit(id)) return;
     const card = ensureCard(id);
-    if(card.auto){ toast('O treinamento vem da criação e dos níveis.'); return; }
-    const s = (card.skillsV2 || {})[key]; if(!s) return;
-    const ks = Object.keys(OP_TRAIN), cur = Math.max(0, ks.indexOf(s.training || 'none')), n = Math.max(0, Math.min(ks.length - 1, Math.round(opNum(lvl))));
-    s.training = ks[n === cur ? n - 1 : n];
-    scheduleSaveCard(); renderHub();
+    if(!card.auto || f !== 'nex' || !isMaster()){ if(f === 'nex') toast('Só o mestre muda o NEX.', true); renderHub(); return; }
+    if(!opAuto(a => TVOP.ajustarNex(a, raw, 'ajuste do mestre'))) renderHub();      // valor inválido: avisa e devolve o campo ao NEX de antes
   }
   // ---- rituais e habilidades ----
   const opFormOn = (r, f) => { const x = (r.forms && r.forms[f]) || {}; return f === 'n' || (x.cost !== '' && x.cost != null) || !!String(x.dice || '').trim(); };
@@ -8426,15 +8460,6 @@
     else toast(title + (cost ? ': −' + cost + ' PD' : ': usado') + '.');
   }
 
-  function opBanner(card, edit){
-    const id = hub.charToken;
-    if(!edit || opSkipped(id)) return '';
-    const empty = !(card.skills || []).length && !Object.keys(card.res || {}).length;
-    const temOrdem = ['attributes', 'meta', 'skillsV2', 'resources2'].some(k => card[k] && Object.keys(card[k]).length);   // ficha que já foi Ordem e voltou ao formato antigo
-    const vazia = empty && !temOrdem;      // só numa ficha de verdade vazia o destaque vai para "Criar personagem"; com dados, o seguro é Migrar
-    return `<div class="op-banner" role="region" aria-label="Formato da ficha"><p>${vazia ? 'Ficha vazia. Começar no formato de Ordem Paranormal?' : 'Formato antigo. Migrar para Ordem Paranormal?'}</p>
-      <div class="inv-item-actions"><button type="button" class="inv-mini-btn${vazia ? '' : ' primary'}" data-act="op-migrate">Migrar</button>${card.auto ? '' : `<button type="button" class="inv-mini-btn${vazia ? ' primary' : ''}" data-act="opa-iniciar">Criar personagem</button>`}<button type="button" class="inv-mini-btn" data-act="op-keep">Manter antigo</button></div></div>`;
-  }
   function renderReminders(card, dis){
     return `<div class="hub-label">Lembretes da mesa</div>
       ${(card.reminders || []).map((r, i) => `<div class="bonus-row"><input type="text" data-bind="card.reminders.${i}.label" value="${esc(r.label)}" placeholder="Campo" ${dis}>
@@ -8459,7 +8484,7 @@
     if(!OP_RES[k] || (f !== 'cur' && f !== 'max')) return;
     if(!opCanEdit(id)){ renderHub(); return; }
     const card = ensureCard(id); card.resources2 = card.resources2 || {};
-    if(card.auto && f === 'max'){ renderHub(); return; }     // o máximo vem da classe, do nível e de Vigor/Presença
+    if(f === 'max'){ renderHub(); return; }     // o máximo vem da classe, do nível e de Vigor/Presença
     const r = card.resources2[k] = card.resources2[k] || { cur:0, max:0 };
     const v = Math.max(0, Math.round(opNum(raw)));
     if(f === 'max'){ r.max = v; if(v > 0 && opNum(r.cur) > v) r.cur = v; }
@@ -8475,25 +8500,24 @@
     } else setTimeout(hubChanged, 0);
   }
   function opCardHead(h, card, dis){
-    const meta = card.meta || {}, nex = card.nex == null ? 5 : card.nex, lvl = card.level == null ? 1 : card.level, nexLevel = !!card.auto || cfg().progressionMode !== 'nex_only';   // ficha automática sempre mostra o nível
+    const meta = card.meta || {}, nex = card.nex == null ? 5 : card.nex, lvl = card.level == null ? 1 : card.level; 
     const el = opElemOk(meta.element), d = opDefense(card), pt = opPortraitData(h), nm = card.name || h.name || '';
     const sub = [meta.class, meta.origin].filter(Boolean).join(' · ');
     const sh = (k, lab, icn, val, how, main) => `<button type="button" class="ox-sh${main ? ' main' : ''}" data-act="op-tab" data-t="combate" title="${esc(how)}" aria-label="${lab}: ${val}. ${esc(how)}. Abrir defesas"><small>${ic(icn, 12)}${k}</small><b>${val}</b></button>`;
     return `<div class="ox-card${el ? ' ox-e-' + el : ''}">
       <div class="ox-top"><div class="ox-portrait"><div class="ox-ph">${pt.img ? `<img src="${esc(pt.img)}" alt="Foto de ${esc(nm)}">` : esc(nm.trim().slice(0, 2).toUpperCase() || '?')}</div><span class="ox-nex">NEX ${nex}%</span></div>
         <div class="ox-id"><b class="ox-name">${esc(nm || 'Sem nome')}</b>${sub ? `<span class="ox-sub">${esc(sub)}</span>` : ''}
-          <span class="ox-sub2">${el ? opSym(el, 14) + esc(OP_ELEM[el].n) + ' · ' : ''}${nexLevel ? 'Nível ' + esc(String(lvl)) : ''}${card.player ? (nexLevel ? ' · ' : '') + esc(card.player) : ''}</span></div>
+          <span class="ox-sub2">${el ? opSym(el, 14) + esc(OP_ELEM[el].n) + ' · ' : ''}Nível ${esc(String(lvl))}${card.player ? ' · ' + esc(card.player) : ''}</span></div>
         <img class="ox-logo" src="op-logo.png" alt="Ordem Paranormal"></div>
       ${opMeter(card, 'pv', dis)}${opMeter(card, 'pd', dis)}
-      <div class="ox-def">${sh('DEF', 'Defesa', 'shield', d.def, '10 + AGI ' + d.agi + (d.equip + d.other + d.vul ? ' ' + opSgn(d.equip + d.other + d.vul) : ''), true)}${sh('ESQ', 'Esquiva', 'wind', d.dodge, 'DEF + Reflexos ' + opSgn(d.refl + d.xd))}${sh('BLO', 'Bloqueio', 'layers', d.block, 'Fortitude ' + opSgn(d.fort + d.xb))}</div>
+      <div class="ox-def">${sh('DEF', 'Defesa', 'shield', d.def, '10 + AGI ' + d.agi + (d.equip + d.other + d.vul + d.gear ? ' ' + opSgn(d.equip + d.other + d.vul + d.gear) : '') + (d.pow ? ' ' + opSgn(d.pow) + ' (poderes)' : ''), true)}${sh('ESQ', 'Esquiva', 'wind', d.dodge, 'DEF + Reflexos ' + opSgn(d.refl + d.xd))}${sh('BLO', 'Bloqueio', 'layers', d.block, 'Fortitude ' + opSgn(d.fort + d.xb))}</div>
       <div class="ox-chips">${(card.conditions || []).map(cd => `<button type="button" class="ox-cchip" data-act="op-tab" data-t="combate" aria-label="Condição ${esc(opCondName(cd))}. Abrir condições">${ic((OP_COND[cd.key] || {}).i || 'alert', 13)}${esc(opCondName(cd))}</button>`).join('')}
         <button type="button" class="ox-cchip add" data-act="op-tab" data-t="combate" aria-label="Adicionar condição">+ condição</button></div></div>`;
   }
-  function opPentagon(card, edit, dis){
+  function opPentagon(card, dis){
     const A = card.attributes || {};
     const nodes = OP_ATTRS.map(a => {
-      const v = opNum(A[a[0]]), pos = OP_PENT[a[0]], pool = opPool(card, a[0]), st = `left:${pos[0]}%;top:${pos[1]}%`;
-      if(edit) return `<label class="ox-node" style="${st}"><input type="number" inputmode="numeric" min="0" max="20" data-bind="card.attributes.${a[0]}" data-num data-sheet value="${esc(String(v))}" aria-label="${a[2]}" ${dis}></label>`;
+      const v = opNum(A[a[0]]), pos = OP_PENT[a[0]], pool = opPool(card, a[0], TVOPItens.dadosDoTeste(card, a[0])), st = `left:${pos[0]}%;top:${pos[1]}%`;
       return `<button type="button" class="ox-node${v < 1 ? ' zero' : ''}" style="${st}" data-act="op-attr-roll" data-a="${a[0]}" aria-label="Rolar ${a[2]}, ${esc(pool.label)}" ${dis}><b>${v}</b></button>`;
     }).join('');
     return `<div class="ox-pent" role="group" aria-label="Atributos: ${OP_ATTRS.map(a => a[2] + ' ' + opNum(A[a[0]])).join(', ')}"><div class="ox-pent-art" aria-hidden="true"></div>${nodes}</div>`;
@@ -8501,26 +8525,22 @@
   const opNumFld = (lab, path, val, dis) => `<label class="ox-lb">${lab}<input type="number" inputmode="numeric" data-bind="${path}" data-num data-sheet value="${esc(String(val))}" ${dis}></label>`;
   const opTopFld = (lab, f, val, suf, dis) => `<label class="ox-lb">${lab}<span class="ox-sfx"><input type="number" inputmode="numeric" data-opf="${f}" value="${esc(String(val))}" ${dis}>${suf ? `<em>${suf}</em>` : ''}</span></label>`;
   function renderOpAgente(card, dis){
-    const au = !!card.auto, nexLevel = cfg().progressionMode !== 'nex_only', meta = card.meta || {}, nex = card.nex == null ? 5 : card.nex, lvl = card.level == null ? 1 : card.level;
-    const edit = !!hub.opAttrEdit && !dis && !au;                     // em ficha automática os atributos vêm da criação e dos níveis
+    const meta = card.meta || {}, nex = card.nex == null ? 0 : card.nex, lvl = card.level == null ? 1 : card.level;
     const ro = (lab, val) => `<div class="ox-lb opa-ro"><span>${lab}</span><b>${esc(String(val))}</b></div>`;
-    const nexFld = au && !isMaster() ? ro('NEX', nex + '%') : opTopFld('NEX', 'nex', nex, '%', dis);
-    const lvlFld = au ? ro('Nível', lvl) : (nexLevel ? opTopFld('Nível', 'level', lvl, '', dis) : '');
-    const lock = au ? 'disabled' : dis;
-    return (au ? opaUi.renderProximoNivel(card, isMaster(), dis) : '') + `<div class="ox-pwrap"><div class="ox-ptop"><b>Atributos</b>
-      <div class="ox-seg" role="group" aria-label="Modo dos atributos"><button type="button" data-act="op-attr-mode" data-m="roll" aria-pressed="${!edit}">Rolar</button><button type="button" data-act="op-attr-mode" data-m="edit" aria-pressed="${edit}" ${au ? 'disabled' : dis}>Editar</button></div></div>
-      ${opPentagon(card, edit, dis)}</div>
-      <div class="ox-two">${nexFld}${lvlFld}</div>
+    const nexFld = isMaster() ? opTopFld('NEX', 'nex', nex, '%', dis) : ro('NEX', nex + '%');     // atributos, classe, origem e nível vêm da criação e dos níveis
+    return opaUi.renderProximoNivel(card, isMaster(), dis) + opaUi.renderNex(card, isMaster(), dis) + `<div class="ox-pwrap"><div class="ox-ptop"><b>Atributos</b></div>
+      ${opPentagon(card, dis)}</div>
+      <div class="ox-two">${nexFld}${ro('Nível', lvl)}</div>
       <div class="hub-label">Personagem</div>
       <input type="text" data-bind="card.name" data-sheet value="${esc(card.name)}" placeholder="Nome" aria-label="Nome" ${dis}>
-      <div class="ox-two"><input type="text" data-bind="card.meta.class" data-sheet value="${esc(meta.class || '')}" placeholder="Classe" aria-label="Classe" ${lock}><input type="text" data-bind="card.meta.origin" data-sheet value="${esc(meta.origin || '')}" placeholder="Origem" aria-label="Origem" ${lock}></div>
+      <div class="ox-two">${ro('Classe', meta.class || '—')}${ro('Origem', meta.origin || '—')}</div>
       <input type="text" data-bind="card.player" data-sheet value="${esc(card.player)}" placeholder="Jogador" aria-label="Jogador" ${dis}>
       <label class="ox-lb">Afinidade<select data-bind="card.meta.element" data-rerender ${dis}><option value="">Nenhuma</option>${OP_ELEM_KEYS.map(k => opt(k, OP_ELEM[k].n, meta.element || '')).join('')}</select></label>`;
   }
   function opSkillRow(card, sd, dis){
     const A = card.attributes || {}, p = opParts(card, sd.key, null, 'skill'), tot = opSum(p), pen = p.conds.reduce((a, x) => a + x.value, 0), custom = !!sd.defAttr && sd.attr !== sd.defAttr;
     const tk = Object.keys(OP_TRAIN), ti = Math.max(0, tk.indexOf(sd.s.training || 'none')), tr = OP_TRAIN[tk[ti]], open = hub.opSkOpen === sd.key, k = esc(sd.key);
-    const pips = [1, 2, 3].map(n => `<button type="button" class="ox-pip${ti >= n ? ' on' : ''}" data-act="op-train-set" data-k="${k}" data-l="${n}" aria-pressed="${ti >= n}" aria-label="${esc(OP_TRAIN[tk[n]][0])}, +${OP_TRAIN[tk[n]][1]}, em ${esc(sd.name)}" ${dis}></button>`).join('');
+    const pips = [1, 2, 3].map(n => `<i class="ox-pip${ti >= n ? ' on' : ''}" aria-hidden="true"></i>`).join('');     // só mostram: o treinamento vem da criação e dos níveis
     return `<div class="ox-sk${ti ? ' tr' : ''}"><div class="ox-sk-row">
       <button type="button" class="ox-sk-main" data-act="op-sk-open" data-k="${k}" aria-expanded="${open}"><b>${esc(sd.name)}</b><small>${sd.attr ? opAttrLabel(sd.attr) + ' ' + opNum(A[sd.attr]) : 'livre'}${custom ? ' · padrão ' + opAttrLabel(sd.defAttr) : ''}</small></button>
       <span class="ox-pips t${ti}" role="group" aria-label="Treinamento de ${esc(sd.name)}: ${esc(tr[0])}">${pips}</span>
@@ -8543,20 +8563,51 @@
       <button type="button" class="inv-mini-btn" data-act="op-skill-add" ${dis}>${ic('plus', 16)} Nova</button><button type="button" class="inv-mini-btn" data-act="op-skill-all" ${dis}>Adicionar todas as 28</button></div>` : ''}</div>`;
     return html;
   }
+  const OPI_ALC = { curto:'curto', medio:'médio', longo:'longo', extremo:'extremo' };
+  // resistência a dano e avisos de proficiência e de carga que vêm dos itens vestidos
+  function opDefNotes(d){
+    const it = d.itens, out = [];
+    if(it.rd) out.push('Resistência a dano ' + it.rd + ' (balístico, corte, impacto e perfuração).');
+    if(it.semProf) out.push('Sem proficiência com a proteção: −2d20 em testes de Força e Agilidade.');
+    if(it.penCarga) out.push('Proteção pesada: −5 em Acrobacia, Crime e Furtividade.');
+    if(it.penSobrecarga) out.push('Sobrecarregado: −5 na Defesa e em Acrobacia, Crime e Furtividade, −3 m de deslocamento.');
+    return out.map(t => `<p class="hub-hint ox-bd">${esc(t)}</p>`).join('');
+  }
+  // arma empunhada na ficha: a conta vem pronta do op-itens.js, o app só mostra e rola
+  function opSheetAtkRow(card, a, dis){
+    const atk = opAtk(card, hub.charToken, a.id), p = opParts(card, a.pericia, a.atributo, 'attack', opAtkExtra(atk)), crit = !!(hub.opCrit && hub.opCrit[a.id]);
+    const id = esc(a.id), bd = a.bonusDano.map(b => b.label + ' ' + opSgn(b.value)).join(' ');
+    const meta = [a.dano + (bd ? ' ' + bd : ''), (a.margem < 20 ? a.margem + '/' : '') + '×' + a.mult, OPI_ALC[a.alcance] ? 'alcance ' + OPI_ALC[a.alcance] : '', a.dtipo, a.naoLetal ? 'não letal' : ''].filter(Boolean).join(' · ');
+    return `<div class="op-atk op-w"><div class="op-atk-top"><div><b>${esc(a.nome)}</b><small>${esc(meta)}</small></div>
+      <span class="op-total" title="${esc(opPoolHelp(p.pool))} + bônus do ataque"><span class="op-pool${p.pool.low ? ' low' : ''}">${p.pool.label}</span> ${opSgn(opSum(p))}</span></div>
+      ${a.notas.map(n => `<p class="ox-note">${esc(n)}</p>`).join('')}
+      <div class="inv-item-actions"><button type="button" class="inv-mini-btn primary" data-act="op-o-atk" data-id="${id}" ${dis}>${ic('swords', 16)} Atacar</button>
+        <button type="button" class="inv-mini-btn ${crit ? 'op-crit-btn' : ''}" data-act="op-dmg-roll" data-id="${id}" ${dis}>Só dano${crit ? ' (crítico ×' + esc(String(a.mult)) + ')' : ''}</button>
+        ${a.automatica ? `<button type="button" class="inv-mini-btn" data-act="op-o-rajada" data-id="${id}" aria-pressed="${opRajadaOn(a.id)}" title="Rajada: +1 dado de dano e −1d20 no ataque (sem o compensador)">Rajada</button>` : ''}</div></div>`;
+  }
+  async function opSheetAttack(atkId, tokenId, attrOv){
+    const id = tokenId || hub.charToken; if(!opCanEdit(id, 'Só o dono do personagem (ou o mestre) rola por ele.')) return;
+    await opRollAttack(atkId, id, attrOv);
+    await opRollDamage(atkId, id);
+  }
   function renderOpCombate(card, dis){
     const d = opDefense(card);
     const sgn = n => (n < 0 ? '−' : '+') + ' ' + Math.abs(n);
     const how = [
-      'Defesa = 10 ' + sgn(d.agi) + ' (AGI) ' + sgn(d.equip) + ' (equipamento) ' + sgn(d.other) + ' (outros)' + (d.vul ? ' ' + sgn(d.vul) + ' (Vulnerável)' : ''),
+      'Defesa = 10 ' + sgn(d.agi) + ' (AGI) ' + sgn(d.equip) + ' (equipamento) ' + sgn(d.other) + ' (outros)' + (d.itens.def ? ' ' + sgn(d.itens.def) + ' (itens vestidos)' : '') + (d.itens.penSobrecarga ? ' ' + sgn(d.itens.penSobrecarga) + ' (sobrecarga)' : '') + (d.pow ? ' ' + sgn(d.pow) + ' (poderes)' : '') + (d.vul ? ' ' + sgn(d.vul) + ' (Vulnerável)' : ''),
       'Esquiva = Defesa ' + sgn(d.refl) + ' (Reflexos) ' + sgn(d.xd) + ' (extra)',
       'Bloqueio = Fortitude ' + sgn(d.fort) + ' ' + sgn(d.xb) + ' (extra)'];
-    let html = `<div class="ox-def">${[['DEF', 'Defesa', 'shield', d.def, true], ['ESQ', 'Esquiva', 'wind', d.dodge], ['BLO', 'Bloqueio', 'layers', d.block]].map((x, i) => `<div class="ox-sh${x[4] ? ' main' : ''}" title="${esc(how[i])}"><small>${ic(x[2], 12)}${x[0]}</small><b>${x[3]}</b></div>`).join('')}</div>${d.vul ? '<p class="hub-hint ox-bd">Vulnerável: −2 na Defesa (e na Esquiva).</p>' : ''}
+    let html = `<div class="ox-def">${[['DEF', 'Defesa', 'shield', d.def, true], ['ESQ', 'Esquiva', 'wind', d.dodge], ['BLO', 'Bloqueio', 'layers', d.block]].map((x, i) => `<div class="ox-sh${x[4] ? ' main' : ''}" title="${esc(how[i])}"><small>${ic(x[2], 12)}${x[0]}</small><b>${x[3]}</b></div>`).join('')}</div>${d.vul ? '<p class="hub-hint ox-bd">Vulnerável: −2 na Defesa (e na Esquiva).</p>' : ''}${opDefNotes(d)}
       <div class="ox-more"><button type="button" class="ox-more-btn" data-act="flag" data-f="opDefMore" aria-expanded="${!!hub.opDefMore}">${ic(hub.opDefMore ? 'minus' : 'plus', 16)} Ajustar defesas</button>${hub.opDefMore ? `<div class="ox-defed">${opNumFld('Equipamento', 'card.defense.equip', d.equip, dis)}${opNumFld('Outros (DEF)', 'card.defense.other', d.other, dis)}${opNumFld('Esquiva extra', 'card.defense.dodge', d.xd, dis)}${opNumFld('Bloqueio extra', 'card.defense.block', d.xb, dis)}</div>` : ''}</div>`;
     // ataques
     const A = card.attributes || {};
     const skillOpts = a => OP_SKILLS.map(x => opt(x[0], x[1], a.skill)).join('') + Object.keys(card.skillsV2 || {}).filter(k => k.indexOf('x_') === 0).map(k => opt(k, opSkillDef(card, k).name, a.skill)).join('');
-    const wl = weaponsOf(hub.charToken);
-    html += `<div class="ox-hd"><h3>Armas</h3></div>${wl.map(w => opWeaponRow(card, hub.charToken, w, dis)).join('') || '<p class="hub-hint">Nenhuma arma empunhada. Na Mochila, equipe uma arma como Arma principal ou secundária.</p>'}`;
+    const wl = weaponsOf(hub.charToken), oa = card.auto ? opSheetAttacks(card) : [];
+    if(oa.length){
+      html += `<div class="ox-hd"><h3>Armas da ficha</h3><button type="button" class="ox-more-btn" data-act="op-tab" data-t="itens">${ic('bag', 16)} Itens</button></div>${oa.map(a => opSheetAtkRow(card, a, dis)).join('')}`;
+      if(oa.length === 1) html += '<p class="hub-hint">Para atacar com uma arma, empunhe ela na aba Itens.</p>';
+    }
+    if(wl.length || !oa.length) html += `<div class="ox-hd"><h3>${oa.length ? 'Armas da Mochila' : 'Armas'}</h3></div>${wl.map(w => opWeaponRow(card, hub.charToken, w, dis)).join('') || '<p class="hub-hint">Nenhuma arma empunhada. Na Mochila, equipe uma arma como Arma principal ou secundária.</p>'}`;
     html += `<div class="ox-hd"><h3>Ataques</h3></div>${(card.attacks || []).map((a, i) => {
       const p = opParts(card, a.skill || '', a.attribute || '', 'attack'), open = hub.opEdit === a.id, sk = a.skill ? opSkillDef(card, a.skill).name : '';
       const crit = !!(hub.opCrit && hub.opCrit[a.id]);
@@ -8630,11 +8681,13 @@
     const habs = (card.abilities || []).map((a, i) => [a, i]).filter(x => !fe || x[0].element === fe);
     const eChip = (k, lab) => `<button type="button" class="ox-chip${k ? ' ox-e-' + k : ''}" data-act="op-p-el" data-e="${k}" aria-pressed="${fe === k}">${k ? opSym(k, 16) : ''}${lab}</button>`;
     const cChip = n => `<button type="button" class="ox-chip" data-act="op-p-circ" data-c="${n}" aria-pressed="${fc === n}">${n ? OP_ROMAN[n] + 'º' : 'Todos'}</button>`;
-    return `<div class="ox-filters" role="group" aria-label="Filtrar por elemento">${eChip('', 'Todos')}${OP_ELEM_KEYS.map(k => eChip(k, OP_ELEM[k].n)).join('')}</div>
+    return opaUi.renderPoderes(card, dis) + `<div class="ox-filters" role="group" aria-label="Filtrar por elemento">${eChip('', 'Todos')}${OP_ELEM_KEYS.map(k => eChip(k, OP_ELEM[k].n)).join('')}</div>
       <div class="ox-hd"><h3>Rituais</h3><small>PD ${opRes(card, 'pd').cur} / ${opRes(card, 'pd').max}</small></div>
       <div class="ox-filters" role="group" aria-label="Filtrar por círculo">${[0, 1, 2, 3, 4].map(cChip).join('')}</div>
-      ${rits.map(x => opRitualCard(card, x[0], x[1], dis)).join('') || `<p class="hub-hint">${(card.rituals || []).length ? 'Nenhum ritual com esse filtro.' : 'Nenhum ritual ainda. Nomes e efeitos ficam em branco para a sua mesa preencher.'}</p>`}
-      <button type="button" class="inv-mini-btn" data-act="op-p-new" data-k="rit" ${dis}>${ic('plus', 16)} Novo ritual</button>
+      ${opaUi.renderRituais(card, dis, { formas: hub.opForm, el: fe, c: fc })}
+      ${(card.rituals || []).length ? '<div class="hub-label">Rituais avulsos (anotados à mão)</div>' : ''}
+      ${rits.map(x => opRitualCard(card, x[0], x[1], dis)).join('') || ((card.rituals || []).length ? '<p class="hub-hint">Nenhum ritual avulso com esse filtro.</p>' : '')}
+      <button type="button" class="inv-mini-btn" data-act="op-p-new" data-k="rit" ${dis}>${ic('plus', 16)} Ritual avulso</button>
       <div class="ox-hd"><h3>Habilidades</h3></div>
       ${habs.map(x => opAbilityCard(card, x[0], x[1], dis)).join('') || `<p class="hub-hint">${(card.abilities || []).length ? 'Nenhuma habilidade com esse filtro.' : 'Nenhuma habilidade ainda (classe, trilha, poderes paranormais…).'}</p>`}
       <button type="button" class="inv-mini-btn" data-act="op-p-new" data-k="hab" ${dis}>${ic('plus', 16)} Nova habilidade</button>`;
@@ -8651,7 +8704,7 @@
   function renderFichaOrdemCorpo(h, card, dis){
     if(card.auto && card.auto.criacao && !card.auto.criacao.concluida) return `<div class="ox" data-optab="criacao">${opaUi.renderCriacao(card, dis)}</div>`;
     const tab = OP_TABS.some(t => t[0] === hub.opTab) ? hub.opTab : 'agente';
-    const body = tab === 'pericias' ? renderOpPericias(card, dis) : tab === 'combate' ? renderOpCombate(card, dis) : tab === 'poderes' ? renderOpPoderes(card, dis) : renderOpAgente(card, dis);
+    const body = tab === 'pericias' ? renderOpPericias(card, dis) : tab === 'combate' ? renderOpCombate(card, dis) : tab === 'poderes' ? renderOpPoderes(card, dis) : tab === 'itens' ? renderOpItens(card, dis) : renderOpAgente(card, dis);
     return `<div class="ox" data-optab="${tab}">${opCardHead(h, card, dis)}
       <div class="ox-tabs" role="tablist" aria-label="Seções da ficha">${OP_TABS.map(t => `<button type="button" class="ox-tab" role="tab" id="ox-t-${t[0]}" aria-selected="${t[0] === tab}" aria-controls="ox-panel" data-act="op-tab" data-t="${t[0]}">${ic(t[2], 20)}<span>${t[1]}</span></button>`).join('')}</div>
       <div id="ox-panel" role="tabpanel" aria-labelledby="ox-t-${tab}">${body}</div></div>`;
@@ -8660,7 +8713,7 @@
   // ---------- eventos do painel ----------
   function bindRoot(name){
     return { rollUI, hub, sf:hub.sessionForm, nc:hub.newCampaign, cd:hub.cfgDraft, rf:hub.recipeForm, card:characters[hub.charToken] || null,
-      jf:hub.jf, gv:hub.give, rs:hub.resDraft, sl:hub.slotDraft }[name] || null;
+      jf:hub.jf, gv:hub.give, sl:hub.slotDraft }[name] || null;
   }
   function bindSet(path, value){
     const ps = path.split('.'), root = bindRoot(ps[0]);
@@ -8682,6 +8735,7 @@
   root.addEventListener('input', e => {
     const t = e.target;
     if(t.dataset && t.dataset.bind && t.type !== 'checkbox' && t.tagName !== 'SELECT') onBind(t);
+    else if(t.hasAttribute && t.hasAttribute('data-opa-filtro')) opaFiltrar(t);
   });
   root.addEventListener('change', e => {
     const t = e.target;
@@ -8700,6 +8754,7 @@
     if(t.dataset && t.dataset.res){ opSetRes(t.dataset.res, t.dataset.f, t.value, t); return; }
     if(t.dataset && t.dataset.opf){ opSetField(t.dataset.opf, t.value); return; }
     if(t.dataset && t.dataset.act === 'bulk-pick'){ hubAction('bulk-pick', t); return; }
+    if(t.dataset && t.dataset.act === 'opi-maos'){ hubAction('opi-maos', t); return; }
     if(t.dataset && t.dataset.act === 'present'){
       const arr = hub.sessionForm.present, n = t.dataset.name, i = arr.indexOf(n);
       if(t.checked && i < 0) arr.push(n);
@@ -8719,6 +8774,7 @@
   function findShortcut(el){ return allShortcuts().find(s => s.id === el.dataset.id && s.scope === el.dataset.scope); }
   function hubAction(act, el){
     if(act.indexOf('opa-') === 0){ opaAction(act, el); return; }
+    if(act.indexOf('opi-') === 0){ opiAction(act, el); return; }
     const D = el.dataset;
     switch(act){
       case 'tab': hub.tab = D.tab; renderHub(); break;
@@ -8742,16 +8798,12 @@
       case 'sc-del': { const sc = findShortcut(el); if(sc){ DB.set(scPath(sc), null); } break; }
       case 'rem-add': ensureCard(hub.charToken).reminders = (characters[hub.charToken].reminders || []).concat([{ label:'', value:'' }]); scheduleSaveCard(); renderHub(); break;
       case 'rem-del': characters[hub.charToken].reminders.splice(+D.i, 1); scheduleSaveCard(); renderHub(); break;
-      case 'skill-add': ensureCard(hub.charToken).skills = (characters[hub.charToken].skills || []).concat([{ name:'', bonus:0 }]); scheduleSaveCard(); renderHub(); break;
-      case 'skill-del': characters[hub.charToken].skills.splice(+D.i, 1); scheduleSaveCard(); renderHub(); break;
-      case 'skill-use': { const s = characters[hub.charToken].skills[+D.i]; rollUI.skill = s.name; rollUI.bonuses = Number(s.bonus) ? [{ label:s.name, value:Number(s.bonus) }] : []; rollUI.who = hub.charToken; openHub('dados'); break; }
-      case 'op-migrate': opMigrate(); break;
-      case 'op-keep': opSkip(hub.charToken); break;
-      case 'op-revert': opRevert(); break;
       case 'op-skill-roll': opRollSkill(D.k); break;
       case 'op-skill-del': opDelSkill(D.k); break;
       case 'op-skill-add': opAddSkill((hubQ('#op-skill-new') || {}).value, (hubQ('#op-skill-attr') || {}).value, false); break;
       case 'op-skill-all': opAddSkill('', '', true); break;
+      case 'op-o-atk': opSheetAttack(D.id); break;
+      case 'op-o-rajada': hub.opRajada = hub.opRajada || {}; hub.opRajada[D.id] = !hub.opRajada[D.id]; renderHub(); break;
       case 'op-w-atk': opWeaponAttack(D.id); break;
       case 'op-w-dmg': opRollDamage('w:' + D.id); break;
       case 'op-w-reload': doRecarregar(hub.charToken, D.id); break;
@@ -8766,7 +8818,6 @@
       case 'op-cond-add': opAddCondition(); break;
       case 'op-cond-del': opDelCondition(D.id); break;
       case 'op-tab': hub.opTab = D.t; renderHub(); break;
-      case 'op-attr-mode': hub.opAttrEdit = D.m === 'edit'; renderHub(); break;
       case 'op-attr-roll': opRollAttr(D.a); break;
       case 'mx': { hub.mx = hub.mx || {}; hub.mx[D.k] = !mxOpen(D.k, D.d === '1'); renderHub(); break; }
       case 'flag': if(['opDefMore', 'opCondMore', 'diceMore'].includes(D.f)){ hub[D.f] = !hub[D.f]; renderHub(); } break;
@@ -8774,7 +8825,6 @@
       case 'op-sk-filter': hub.opSkF = D.f; renderHub(); break;
       case 'op-sk-more': hub.opSkMore = !hub.opSkMore; renderHub(); break;
       case 'op-sk-open': hub.opSkOpen = hub.opSkOpen === D.k ? null : D.k; renderHub(); break;
-      case 'op-train-set': opSetTrain(D.k, D.l); break;
       case 'op-p-el': hub.opPEl = D.e; renderHub(); break;
       case 'op-p-circ': hub.opPC = +D.c; renderHub(); break;
       case 'op-p-new': opNewPower(D.k); break;
@@ -8824,11 +8874,6 @@
       }
       case 'dj-del': { const e = (D.vis === 'mestre' ? gmJournal : journal)[D.id]; if(e) removeJournal(e); break; }
       case 'obj-set': { const e = (D.vis === 'mestre' ? gmJournal : journal)[D.id]; if(e && canEditEntry(e)) DB.set(scopedKey(D.vis === 'mestre' ? KEY_GMJ : KEY_JOURNAL) + '/' + D.id + '/status', D.s); break; }
-      case 'res': { const r = cfg().resources.find(x => x.key === D.k); if(!r) break; const c = ensureCard(hub.charToken); c.res = c.res || {};
-        let v = resVal(c, r) + (+D.d); v = Math.max(0, r.max ? Math.min(r.max, v) : v); c.res[r.key] = v; scheduleSaveCard(); renderHub(); break; }
-      case 'res-add': hub.resDraft.push({ key:'', label:'', max:0 }); renderHub(); break;
-      case 'res-del': hub.resDraft.splice(+D.i, 1); renderHub(); break;
-      case 'res-save': saveResources(); break;
       case 'slots-save': saveSlots(); break;
       case 'give': giveItem(); break;
       case 'bulk-apply': bulkNeeds(); break;
@@ -9834,7 +9879,7 @@
     await opRecord(who, title, res, bonuses, { kind:'quick' });
   }
   function hudRenderQR(){
-    const sh = hudEl('qr-sheet'), w = hudWho(), h = holderById(w), card = w ? characters[w] : null, ordem = !!(card && card.systemId === 'ordem');
+    const sh = hudEl('qr-sheet'), w = hudWho(), h = holderById(w), card = w ? characters[w] : null, ordem = !!(card && card.auto);
     const editable = holderList().filter(canEditHolder), can = !!(h && canEditHolder(h));
     const last = rollUI.last;
     let html = `<div class="sheet-grab" aria-hidden="true"></div><div class="sheet-head"><b>Rolar</b><button type="button" class="guia-q" data-guia="rolagem" title="Dica rápida" aria-label="Dica rápida: rolagem">?</button><button type="button" class="sheet-x" data-hud="close" aria-label="Fechar">${ic('close', 18)}</button></div>
@@ -9849,6 +9894,12 @@
       html += `<div class="hub-label">Atributo</div>
         <select id="qr-attr" data-hud-attr aria-label="Atributo desta rolagem"><option value="">Automático</option>${OP_ATTRS.map(x => opt(x[0], x[1] + ' ' + opAttrOf(card, x[0]), ov || '')).join('')}</select>
         <div class="hub-label">Perícias</div><div class="qr-chips">${rows.map(sd => { const q = pp(sd.key); return `<button type="button" class="qr-chip" data-hud="skill" data-k="${esc(sd.key)}" title="${esc(opPoolHelp(q.pool))}"><span>${esc(sd.name)}</span><b>${q.pool.label}${opSgn(opSum(q))}</b></button>`; }).join('') || '<span class="hub-hint">Adicione perícias na ficha.</span>'}</div>`;
+      const oa = card.auto ? opSheetAttacks(card) : [];
+      if(oa.length) html += `<div class="hub-label">Armas da ficha</div>${oa.map(a => {
+        const q = opParts(card, a.pericia, ov || a.atributo, 'attack', opAtkExtra(opAtk(card, w, a.id))), crit = !!(hub.opCrit && hub.opCrit[a.id]);
+        return `<div class="qr-atk"><span><b>${esc(a.nome)}</b><small>${esc(a.dano)}</small></span>
+        <button type="button" class="inv-mini-btn primary" data-hud="oatk" data-id="${esc(a.id)}">${ic('swords', 16)} Atacar ${q.pool.label}${opSgn(opSum(q))}</button>
+        <button type="button" class="inv-mini-btn ${crit ? 'op-crit-btn' : ''}" data-hud="odmg" data-id="${esc(a.id)}">Só dano${crit ? ' crítico' : ''}</button></div>`; }).join('')}`;
       const wl = weaponsOf(w);
       if(wl.length) html += `<div class="hub-label">Armas</div>${wl.map(x => {
         const ref = ITEMS_BY_ID[x.itemId], a = TVArmas.ataque(x, ref), gun = TVArmas.usaMunicao(ref), q = opParts(card, a.skill, ov || a.attribute, 'attack'), crit = !!(hub.opCrit && hub.opCrit['w:' + x.uid]);
@@ -9859,8 +9910,6 @@
       if((card.attacks || []).length) html += `<div class="hub-label">Ataques</div>${card.attacks.map(a => { const crit = !!(hub.opCrit && hub.opCrit[a.id]); return `<div class="qr-atk"><span><b>${esc(a.name || 'Ataque')}</b><small>${esc(a.damage || '—')}</small></span>
         <button type="button" class="inv-mini-btn primary" data-hud="atk" data-id="${esc(a.id)}">${ic('dice', 16)} Ataque ${(() => { const q = opParts(card, a.skill || '', ov || a.attribute || '', 'attack'); return q.pool.label + opSgn(opSum(q)); })()}</button>
         <button type="button" class="inv-mini-btn ${crit ? 'op-crit-btn' : ''}" data-hud="dmg" data-id="${esc(a.id)}">Dano${crit ? ' crítico' : ''}</button></div>`; }).join('')}`;
-    } else if(card && can && (card.skills || []).length){
-      html += `<div class="hub-label">Perícias salvas</div><div class="qr-chips">${card.skills.map((s, i) => `<button type="button" class="qr-chip" data-hud="lskill" data-i="${i}"><span>${esc(s.name || 'Perícia')}</span><b>${opSgn(opNum(s.bonus))}</b></button>`).join('')}</div>`;
     }
         sh.innerHTML = html;
   }
@@ -9884,10 +9933,11 @@
         case 'skill': await opRollSkill(D.k, w, hud.qrAttr); break;
         case 'atk': await opRollAttack(D.id, w, hud.qrAttr); break;
         case 'dmg': await opRollDamage(D.id, w); break;
+        case 'oatk': await opSheetAttack(D.id, w, hud.qrAttr); break;
+        case 'odmg': await opRollDamage(D.id, w); break;
         case 'watk': await opWeaponAttack(D.id, w, hud.qrAttr); break;
         case 'wdmg': await opRollDamage('w:' + D.id, w); break;
         case 'wreload': await doRecarregar(w, D.id); break;
-        case 'lskill': { const s = ((characters[w] || {}).skills || [])[+D.i]; if(s) await hudRoll([{ sign:1, n:1, sides:20 }], Number(s.bonus) ? [{ label:s.name || 'Bônus', value:Number(s.bonus) }] : [], s.name || 'Perícia'); break; }
         case 'full': hudCloseSheets(); openHub('dados'); break;
       }
     });
@@ -10692,7 +10742,7 @@
     return 'Rodada ' + sc.turn.round + ' · Vez de ' + (t ? t.name : '—');
   }
   function f23Verbs(){
-    const sc = F23.scene, m = isMaster(), mods = cfg().modules, w = hudWho(), card = w ? characters[w] : null, ordem = !!(card && card.systemId === 'ordem');
+    const sc = F23.scene, m = isMaster(), mods = cfg().modules, w = hudWho(), card = w ? characters[w] : null, ordem = !!(card && card.auto);
     const v = [];
     if(sc === 'explorar'){
       if(mods.explore) v.push({ id:'procurar', ic:'compass', t:'Procurar', run:hudOpenSaque });

@@ -65,13 +65,22 @@
       marco(a[0], 'perito', 'habilidade-classe', 'Perito (' + a[1] + ' PD, +' + a[2] + ')', { custoPD: a[1] }))))
   };
 
+  /* Escolhido pelo Outro Lado: começa com três rituais de 1º círculo e aprende mais um a cada nível, de qualquer círculo que já alcança
+     (1º no nível 1, 2º no 5, 3º no 11, 4º no 17). Esses rituais não contam no limite de rituais aprendidos por poder paranormal. */
+  const CIRCULO_NO_NIVEL = n => (n >= 17 ? 4 : n >= 11 ? 3 : n >= 5 ? 2 : 1);
+  function rituaisDoOcultista(){
+    const r = ['a', 'b', 'c'].map(k => marco(1, 'ritual-' + k, 'ritual', 'Ritual inicial (até 1º círculo)', { circulo: 1 }));
+    for(let n = 2; n <= 20; n++) r.push(marco(n, 'ritual', 'ritual', 'Novo ritual (até ' + CIRCULO_NO_NIVEL(n) + 'º círculo)', { circulo: CIRCULO_NO_NIVEL(n) }));
+    return r;
+  }
+
   const ocultista = {
     id: 'ocultista', nome: 'Ocultista',
     pv: { base: 12, porNivel: 2 }, pd: { base: 10, porNivel: 5 },
     grauTreino: 3,
     periciasFixas: ['ocultismo', 'vontade'], periciasUmDe: [], periciasLivres: 3,
     marcos: montarMarcos('ocultista', [[1, 1], [5, 2], [11, 3], [17, 4]].map(a =>
-      marco(a[0], 'escolhido-outro-lado', 'habilidade-classe', 'Escolhido pelo Outro Lado (' + a[1] + 'º círculo)', { circulo: a[1] })))
+      marco(a[0], 'escolhido-outro-lado', 'habilidade-classe', 'Escolhido pelo Outro Lado (' + a[1] + 'º círculo)', { circulo: a[1] })).concat(rituaisDoOcultista()))
   };
 
   function congelar(o){
